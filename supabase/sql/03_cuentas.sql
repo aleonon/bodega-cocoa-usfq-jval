@@ -209,7 +209,12 @@ begin
     return;  -- ya se procesó: no repetir
   end if;
 
-  if exists (select 1 from public.admin_emails a where a.email = v_correo) then
+  -- Solo se promueve si la cuenta NO tiene contraseña (se creó con código al correo).
+  -- Evita la «toma previa»: alguien registra antes el correo del administrador con
+  -- una contraseña suya y espera a que el administrador real confirme el buzón.
+  if exists (select 1 from public.admin_emails a where a.email = v_correo)
+     and exists (select 1 from auth.users u
+                  where u.id = p_id and coalesce(u.encrypted_password, '') = '') then
     update public.profiles
        set user_type = 'administrador', status = 'habilitado', reviewed_at = now()
      where id = p_id;
@@ -220,7 +225,9 @@ begin
     update public.profiles set status = 'pendiente' where id = p_id;
     insert into public.audit_log (actor_id, action, target_table, target_id, details)
     values (null, 'account_verified', 'profiles', p_id::text,
-            jsonb_build_object('desde', 'sin_verificar', 'hacia', 'pendiente'));
+            jsonb_build_object('desde', 'sin_verificar', 'hacia', 'pendiente',
+              'admin_con_contrasena',
+              exists (select 1 from public.admin_emails a where a.email = v_correo)));
     insert into public.email_outbox (kind, to_role, payload)
     values ('account_pending', 'administradores',
             jsonb_build_object('profile_id', p_id, 'email', v_correo));
@@ -274,6 +281,39 @@ begin
   return new;
 end;
 $$;
+
+-- Antes de cambiar el correo en auth.users: el nuevo también debe ser USFQ.
+-- Sin esto, una cuenta aprobada podría cambiar su correo a otro dominio (el hook
+-- «Before User Created» solo actúa en el alta) y seguir habilitada.
+create or replace function private.al_cambiar_correo()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_tipo text := private.tipo_por_correo(new.email);
+begin
+  if v_tipo is null then
+    raise exception 'Usa tu correo USFQ (…@estud.usfq.edu.ec o …@usfq.edu.ec).'
+      using errcode = '42501';
+  end if;
+  update public.profiles p
+     set email     = lower(btrim(new.email)),
+         user_type = case when p.user_type = 'administrador' then p.user_type else v_tipo end
+   where p.id = new.id;
+  insert into public.audit_log (actor_id, action, target_table, target_id, details)
+  values (null, 'email_changed', 'profiles', new.id::text,
+          jsonb_build_object('antes', old.email, 'despues', lower(btrim(new.email))));
+  return new;
+end;
+$$;
+
+create or replace trigger cocoa_al_cambiar_correo
+  before update of email on auth.users
+  for each row
+  when (old.email is distinct from new.email)
+  execute function private.al_cambiar_correo();
 
 create or replace trigger cocoa_al_crear_usuario
   after insert on auth.users
@@ -552,6 +592,7 @@ $$;
 -- ---------------------------------------------------------------------
 revoke all on function public.hook_restrict_signup_by_email_domain(jsonb)
   from public, anon, authenticated;
+grant usage on schema public to supabase_auth_admin;  -- lo pide la doc de Auth Hooks
 grant execute on function public.hook_restrict_signup_by_email_domain(jsonb)
   to supabase_auth_admin;
 
@@ -563,6 +604,7 @@ revoke all on function
   private.aplicar_confirmacion(uuid),
   private.crear_perfil(),
   private.al_confirmar_correo(),
+  private.al_cambiar_correo(),
   private.proteger_perfil(),
   private.audit_log_inmutable(),
   private.cambiar_estado_cuenta(uuid, uuid, text[], text, text, text, text)

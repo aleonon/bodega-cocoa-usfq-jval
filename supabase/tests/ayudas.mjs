@@ -21,13 +21,16 @@ const SIMULACION_SUPABASE = `
   create role anon nologin noinherit;
   create role authenticated nologin noinherit;
   create role supabase_auth_admin nologin noinherit;
-  grant usage on schema public to anon, authenticated, supabase_auth_admin;
+  -- supabase_auth_admin NO recibe aquí USAGE en public: lo concede 03_cuentas.sql.
+  -- (Ojo: PGlite deja USAGE de public a PUBLIC, así que esto no prueba su ausencia.)
+  grant usage on schema public to anon, authenticated;
 
   create schema auth;
   create table auth.users (
     id                  uuid primary key default gen_random_uuid(),
     email               text,
     email_confirmed_at  timestamptz,
+    encrypted_password  text,
     raw_user_meta_data  jsonb not null default '{}'::jsonb,
     raw_app_meta_data   jsonb not null default '{}'::jsonb,
     created_at          timestamptz not null default now(),

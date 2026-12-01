@@ -287,3 +287,54 @@ test('03b_admins.ejemplo.sql promueve a un administrador ya registrado y pendien
   assert.equal(p.user_type, 'administrador');
   assert.equal(p.status, 'habilitado');
 });
+
+// ------------------------------------------------------------ correcciones de la revisión adversarial
+test('cambiar el correo en auth.users a otro dominio falla; a otro correo USFQ se sincroniza', async () => {
+  const msg = await debeFallar(como(db, 'supabase_auth_admin', null, () =>
+    db.query(`update auth.users set email = 'zz-e@gmail.com' where id = $1`, [idEst])));
+  assert.equal(msg, MENSAJE_HOOK);
+  assert.equal((await perfil(idEst)).email, 'est.prueba@estud.usfq.edu.ec');
+
+  await como(db, 'supabase_auth_admin', null, () =>
+    db.query(`update auth.users set email = 'ZZ-Est.Nuevo@estud.usfq.edu.ec' where id = $1`, [idEst]));
+  const p = await perfil(idEst);
+  assert.equal(p.email, 'zz-est.nuevo@estud.usfq.edu.ec');
+  assert.equal(p.user_type, 'estudiante');
+  assert.equal(await contar(`select count(*)::int n from public.audit_log where action = 'email_changed' and target_id = $1`, [idEst]), 1);
+});
+
+test('toma previa: un correo de admin_emails registrado CON contraseña no se promueve', async () => {
+  await db.query(`insert into public.admin_emails (email) values ('zz-prueba-robo@usfq.edu.ec')`);
+  const id = await como(db, 'supabase_auth_admin', null, async () =>
+    (await db.query(`insert into auth.users (email, encrypted_password) values ('zz-prueba-robo@usfq.edu.ec', 'hash-del-atacante') returning id`)).rows[0].id);
+  await confirmar(id);
+  const p = await perfil(id);
+  assert.equal(p.user_type, 'docente_personal');
+  assert.equal(p.status, 'pendiente');
+  // 03b tampoco lo promueve.
+  await db.exec(leer('supabase/sql/03b_admins.ejemplo.sql'));
+  assert.equal((await perfil(id)).status, 'pendiente');
+});
+
+test('el cliente no puede ejecutar ninguna función de private salvo is_admin e is_enabled', async () => {
+  const r = await db.query(`
+    select p.proname,
+           has_function_privilege('authenticated', p.oid, 'execute') as auth,
+           has_function_privilege('anon', p.oid, 'execute') as anon
+      from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname = 'private' order by 1`);
+  for (const f of r.rows) {
+    assert.equal(f.anon, false, `anon ejecuta private.${f.proname}`);
+    assert.equal(f.auth, ['is_admin', 'is_enabled'].includes(f.proname), `authenticated y private.${f.proname}`);
+  }
+  const msg = await como(db, 'authenticated', idEst, () => debeFallar(db.query(
+    `select private.cambiar_estado_cuenta($1, $1, array['pendiente'], 'habilitado', null, 'x', 'account_approved')`, [idEst])));
+  assert.match(msg, /permission denied/);
+});
+
+test('un no administrador no puede ejecutar disable_account ni enable_account', async () => {
+  await como(db, 'authenticated', idEst, async () => {
+    assert.match(await debeFallar(db.query(`select public.disable_account($1, 'motivo válido')`, [idOtro])), /Solo un administrador/);
+    assert.match(await debeFallar(db.query(`select public.enable_account($1)`, [idOtro])), /Solo un administrador/);
+  });
+});
