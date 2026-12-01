@@ -1,5 +1,5 @@
 // Catálogo público: CA-2.1, CA-2.2, CA-2.4 y CA-2.5 con la API simulada.
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,9 +22,9 @@ vi.mock('../api/catalogo', async (original) => {
 });
 
 const PRODUCTOS: Producto[] = [
-  { id: 1, nombre: 'Sony FX3', slug: 'sony-fx3', categoria: 'Cámaras', imagenUrl: 'https://ejemplo.invalid/fx3.jpg', unidades: 1 },
-  { id: 2, nombre: 'TASCAM DR-40', slug: 'tascam-dr-40', categoria: 'Grabadoras y Mezcladoras', imagenUrl: 'https://ejemplo.invalid/dr40.jpg', unidades: 9 },
-  { id: 3, nombre: 'Trípode Manfrotto', slug: 'tripode-manfrotto', categoria: 'Trípodes', imagenUrl: null, unidades: 6 },
+  { id: 1, nombre: 'Sony FX3', slug: 'sony-fx3', categoria: 'Cámaras', marca: 'Sony', imagenUrl: 'https://ejemplo.invalid/fx3.jpg', unidades: 1 },
+  { id: 2, nombre: 'TASCAM DR-40', slug: 'tascam-dr-40', categoria: 'Grabadoras y Mezcladoras', marca: 'TASCAM', imagenUrl: 'https://ejemplo.invalid/dr40.jpg', unidades: 9 },
+  { id: 3, nombre: 'Trípode Manfrotto', slug: 'tripode-manfrotto', categoria: 'Trípodes', marca: 'Manfrotto', imagenUrl: null, unidades: 6 },
 ];
 const CATEGORIAS = [
   { id: 3, nombre: 'Cámaras', slug: 'camaras' },
@@ -39,7 +39,7 @@ const KIT: Kit = {
   ],
 };
 const DETALLE: DetalleProducto = {
-  ...PRODUCTOS[1]!, descripcion: 'Grabadora portátil de 4 pistas.', marca: 'TASCAM', modelo: 'DR-40',
+  ...PRODUCTOS[1]!, descripcion: 'Grabadora portátil de 4 pistas.', modelo: 'DR-40',
   imagenes: ['https://ejemplo.invalid/dr40.jpg', 'https://ejemplo.invalid/dr40-b.jpg'],
 };
 
@@ -122,6 +122,10 @@ describe('CA-2.2 · búsqueda y categorías en la URL', () => {
     await usuario.clear(buscador);
     await usuario.type(buscador, 'CÁMARAS'); // también busca por categoría
     expect(nombres()).toEqual(['Sony FX3']);
+
+    await usuario.clear(buscador);
+    await usuario.type(buscador, 'manfrotto'); // y por marca
+    expect(nombres()).toEqual(['Trípode Manfrotto']);
   });
 
   it('el filtro por categoría usa chips y ?categoria=', async () => {
@@ -149,7 +153,7 @@ describe('CA-2.4 · cargando, vacío y error', () => {
   it('mientras carga muestra el esqueleto', async () => {
     vi.mocked(api.listarProductos).mockReturnValue(new Promise(() => {}));
     abrir('/catalogo');
-    expect(await screen.findByRole('status', { name: '' })).toHaveTextContent('Cargando el catálogo…');
+    expect(await screen.findByText('Cargando el catálogo…')).toBeInTheDocument();
   });
 
   it('sin resultados muestra el mensaje de la spec y permite quitar filtros', async () => {
@@ -198,7 +202,7 @@ describe('CA-2.5 · fichas de equipo y de kit', () => {
     abrir('/kits/kit-sony-fx3-1');
     expect(await screen.findByRole('heading', { level: 1, name: 'KIT Sony FX3 #1' })).toBeInTheDocument();
     const lista = within(screen.getByRole('region', { name: 'Contenido del kit' })).getAllByRole('listitem');
-    expect(lista.map((li) => li.textContent)).toEqual(['Sony FX3× 1', 'Trípode Manfrotto× 2']);
+    expect(lista.map((li) => li.textContent)).toEqual(['Sony FX3cantidad: × 1', 'Trípode Manfrottocantidad: × 2']);
     expect(within(lista[1]!).getByRole('link', { name: 'Trípode Manfrotto' })).toHaveAttribute('href', '/catalogo/tripode-manfrotto');
   });
 
@@ -228,6 +232,9 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
     const boton = await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' });
     await usuario.click(boton);
     expect(await within(boton.closest('article')!).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
+    // Se anuncia en la región viva única, no en una por tarjeta.
+    expect(document.querySelectorAll('[role="status"][aria-live]')).toHaveLength(1);
+    expect(document.querySelector('[data-anunciador]')).toHaveTextContent('El carrito todavía no está disponible.');
     const kits = screen.getByRole('region', { name: 'Kits' });
     await usuario.click(within(kits).getByRole('button', { name: 'Agregar a mi solicitud: KIT Sony FX3 #1' }));
     expect(await within(kits).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
@@ -237,6 +244,55 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
     const usuario = userEvent.setup();
     abrir('/catalogo/tascam-dr-40');
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' }));
-    expect(await screen.findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
+    expect(await within(screen.getByRole('main')).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
+  });
+});
+
+describe('CA-2.4 en las fichas y cambio de slug', () => {
+  it('la ficha de equipo muestra esqueleto y luego error con «Reintentar» que funciona', async () => {
+    const usuario = userEvent.setup();
+    let fallar!: (e: Error) => void;
+    vi.mocked(api.obtenerProducto)
+      .mockReturnValueOnce(new Promise((_, rechazar) => { fallar = rechazar; }))
+      .mockResolvedValue(DETALLE);
+    abrir('/catalogo/tascam-dr-40');
+    expect(await screen.findByText('Cargando el equipo…')).toBeInTheDocument();
+    fallar(new api.ErrorCatalogo('No pudimos cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.'));
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar el catálogo.');
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(await screen.findByRole('heading', { level: 1, name: 'TASCAM DR-40' })).toBeInTheDocument();
+  });
+
+  it('la ficha del kit muestra esqueleto y error con «Reintentar»', async () => {
+    vi.mocked(api.obtenerKit).mockReturnValueOnce(new Promise(() => {}));
+    abrir('/kits/kit-sony-fx3-1');
+    expect(await screen.findByText('Cargando el kit…')).toBeInTheDocument();
+    cleanup();
+    vi.mocked(api.obtenerKit).mockRejectedValueOnce(new Error('500 interno'));
+    abrir('/kits/kit-sony-fx3-1');
+    expect(await screen.findByRole('alert')).toHaveTextContent('No pudimos cargar esta información.');
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument();
+  });
+
+  it('al pasar de un slug a otro no se muestra el equipo anterior mientras carga', async () => {
+    const OTRO: DetalleProducto = { ...DETALLE, id: 1, nombre: 'Sony FX3', slug: 'sony-fx3' };
+    let resolverOtro!: (p: DetalleProducto) => void;
+    vi.mocked(api.obtenerProducto).mockImplementation((s) =>
+      s === 'sony-fx3' ? new Promise((r) => { resolverOtro = r; }) : Promise.resolve(DETALLE));
+    const router = abrir('/catalogo/tascam-dr-40');
+    await screen.findByRole('heading', { level: 1, name: 'TASCAM DR-40' });
+    await router.navigate('/catalogo/sony-fx3');
+    await waitFor(() => expect(screen.queryByRole('heading', { level: 1, name: 'TASCAM DR-40' })).toBeNull());
+    expect(screen.getByText('Cargando el equipo…')).toBeInTheDocument();
+    resolverOtro(OTRO);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Sony FX3' })).toBeInTheDocument();
+  });
+
+  it('si fallan los kits, los equipos siguen visibles', async () => {
+    vi.mocked(api.listarKits).mockRejectedValue(new Error('fallo'));
+    abrir('/catalogo');
+    const kits = await screen.findByRole('region', { name: 'Kits' });
+    expect(await within(kits).findByRole('alert')).toHaveTextContent('No pudimos cargar los kits.');
+    expect(nombres()).toHaveLength(3);
   });
 });
