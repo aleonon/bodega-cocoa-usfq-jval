@@ -11,7 +11,8 @@ export type Sesion = {
   /** true mientras se averigua si hay sesión o se carga el perfil. */
   cargando: boolean;
   recargarPerfil: () => Promise<void>;
-  salir: () => Promise<void>;
+  /** Devuelve false si la sesión solo se cerró en este navegador (sin respuesta del servidor). */
+  salir: () => Promise<boolean>;
 };
 
 const ContextoSesion = createContext<Sesion | null>(null);
@@ -24,12 +25,15 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   // Sesión guardada al cargar y cambios posteriores (entrar, salir, otra pestaña).
   useEffect(() => {
     let vigente = true;
+    // Si llega un evento (por ejemplo SIGNED_OUT) antes que getSession, manda el evento.
+    let llegoEvento = false;
     obtenerSesion().then(
-      (u) => { if (vigente) { setUsuario(u); setSesionLista(true); } },
-      () => { if (vigente) setSesionLista(true); },
+      (u) => { if (vigente && !llegoEvento) { setUsuario(u); setSesionLista(true); } },
+      () => { if (vigente && !llegoEvento) setSesionLista(true); },
     );
     const dejarDeEscuchar = escucharSesion((u) => {
       // Callback síncrono: solo actualiza estado. El perfil se carga en otro efecto.
+      llegoEvento = true;
       setUsuario((anterior) => (anterior?.id === u?.id ? anterior : u));
       setSesionLista(true);
     });
@@ -59,9 +63,10 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, [idUsuario]);
 
   const salir = useCallback(async () => {
-    await salirApi();
+    const completo = await salirApi(); // si falla del todo, lanza y la sesión sigue
     setUsuario(null);
     setPerfil(null);
+    return completo;
   }, []);
 
   const valor = useMemo<Sesion>(() => {
@@ -89,5 +94,5 @@ export function useSesion(): Sesion {
 
 const SIN_SESION: Sesion = {
   usuario: null, perfil: null, puedeSolicitar: false, esAdmin: false, cargando: false,
-  recargarPerfil: async () => {}, salir: async () => {},
+  recargarPerfil: async () => {}, salir: async () => true,
 };

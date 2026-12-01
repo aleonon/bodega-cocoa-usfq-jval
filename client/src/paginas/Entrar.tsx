@@ -63,9 +63,9 @@ export function Entrar() {
     setError(null);
     setOcupado(true);
     try {
+      // Con éxito, Supabase avisa la nueva sesión (onAuthStateChange) y
+      // ProveedorSesion carga el perfil; esta pantalla pasa sola al estado de la cuenta.
       await verificarCodigo(correo, codigo);
-      // La sesión se actualiza sola (onAuthStateChange); recargamos el perfil por si acaso.
-      await recargarPerfil();
     } catch (e) {
       setError(mensajeDe(e, 'El código no es correcto o ya venció. Revísalo o pide uno nuevo.'));
       campoCodigo.current?.focus();

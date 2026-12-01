@@ -52,6 +52,8 @@ function registrar(error: unknown) {
 function traducirEnvio(error: unknown): ErrorCuenta {
   registrar(error);
   if (isAuthApiError(error)) {
+    // El hook de dominio responde 403 con nuestro mensaje. En el envío del código no
+    // hay otro 403 esperable, así que cualquier 403 se explica como correo no permitido.
     if (error.message.includes('Usa tu correo USFQ') || error.status === 403) return new ErrorCuenta(MENSAJE_DOMINIO);
     if (error.status === 429 || error.code === 'over_email_send_rate_limit' || error.code === 'over_request_rate_limit') {
       return new ErrorCuenta(MENSAJE_LIMITE);
@@ -65,7 +67,9 @@ function traducirEnvio(error: unknown): ErrorCuenta {
 function traducirVerificacion(error: unknown): ErrorCuenta {
   registrar(error);
   if (isAuthApiError(error)) {
-    if (error.status === 429 || error.code === 'over_request_rate_limit') return new ErrorCuenta(MENSAJE_LIMITE);
+    if (error.status === 429 || error.code === 'over_request_rate_limit') {
+      return new ErrorCuenta('Hiciste muchos intentos seguidos. Espera un momento e inténtalo de nuevo.');
+    }
     // Código incorrecto o vencido (otp_expired, 401/403…): mensaje genérico que no
     // revela si el correo existe.
     if (error.status < 500) return new ErrorCuenta(MENSAJE_CODIGO);
@@ -160,7 +164,19 @@ export async function guardarNombreCarrera(id: string, nombre: string, carrera: 
   }
 }
 
-export async function salir(): Promise<void> {
+/**
+ * Cierra la sesión. Si el servidor no responde, la borra igual de ESTE navegador
+ * (scope 'local') para que la siguiente persona no quede dentro, y lo avisa.
+ * Devuelve false si solo se pudo cerrar localmente.
+ */
+export async function salir(): Promise<boolean> {
   const { error } = await supabase.auth.signOut();
-  if (error) registrar(error);
+  if (!error) return true;
+  registrar(error);
+  const local = await supabase.auth.signOut({ scope: 'local' });
+  if (local.error) {
+    registrar(local.error);
+    throw new ErrorCuenta('No pudimos cerrar tu sesión. Inténtalo de nuevo.');
+  }
+  return false;
 }

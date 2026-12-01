@@ -19,13 +19,17 @@ export function useAgregarAlCarrito() {
   const [cargando, setCargando] = useState(false);
 
   const agregar = useCallback(async (item: ItemCarrito) => {
+    if (cargandoSesion) {
+      aviso({ texto: 'Estamos cargando tu cuenta. Inténtalo en un momento.' });
+      return;
+    }
     if (!usuario) {
       const volver = `${ubicacion.pathname}${ubicacion.search}`;
       aviso({ texto: AVISO_SIN_SESION, accion: { texto: 'Iniciar sesión', a: `/entrar?volver=${encodeURIComponent(volver)}` } });
       return;
     }
     if (!puedeSolicitar) {
-      if (cargandoSesion || !perfil) aviso({ texto: 'Estamos cargando tu cuenta. Inténtalo en un momento.' });
+      if (!perfil) aviso({ texto: 'Estamos cargando tu cuenta. Inténtalo en un momento.' });
       else if (perfil.estado === 'pendiente') aviso({ texto: AVISO_PENDIENTE });
       else if (perfil.estado === 'sin_verificar') aviso({ texto: 'Verifica tu correo para continuar.' });
       else aviso({ texto: 'Tu cuenta no está habilitada para solicitar equipos.', accion: { texto: 'Ver mi cuenta', a: '/mi-cuenta' } });

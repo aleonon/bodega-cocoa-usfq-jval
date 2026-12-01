@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useAviso } from '../../estado/avisos';
 import { useSesion } from '../../estado/Sesion';
 import { Contenedor } from './Contenedor';
 import estilos from './Navbar.module.css';
@@ -27,6 +28,7 @@ function useEsEscritorio() {
 export function Navbar() {
   const { usuario, perfil, esAdmin, salir } = useSesion();
   const navegar = useNavigate();
+  const aviso = useAviso();
   const [abierto, setAbierto] = useState(false);
   const esEscritorio = useEsEscritorio();
   const botonRef = useRef<HTMLButtonElement>(null);
@@ -84,13 +86,22 @@ export function Navbar() {
               <>
                 <li>
                   <NavLink to="/mi-cuenta" className={estilos.enlace} onClick={() => setAbierto(false)}
-                    aria-label={`Mi cuenta: ${perfil?.nombre || usuario.correo}`}>
+                    aria-label={`${perfil?.nombre || usuario.correo}, mi cuenta`}>
                     <span className={estilos.nombre}>{perfil?.nombre || usuario.correo}</span>
                   </NavLink>
                 </li>
                 <li>
                   <button type="button" className={estilos.enlace}
-                    onClick={async () => { setAbierto(false); await salir(); navegar('/'); }}>
+                    onClick={async () => {
+                      setAbierto(false);
+                      try {
+                        const completo = await salir();
+                        if (!completo) aviso({ texto: 'Cerramos tu sesión en este equipo. Si usas otros, ciérrala también allí.' });
+                        navegar('/');
+                      } catch (e) {
+                        aviso({ texto: e instanceof Error && 'paraLaPersona' in e ? e.message : 'No pudimos cerrar tu sesión. Inténtalo de nuevo.' });
+                      }
+                    }}>
                     Salir
                   </button>
                 </li>
