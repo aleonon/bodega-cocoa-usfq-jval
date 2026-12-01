@@ -6,6 +6,9 @@ const inicio = '2026-11-24T13:30:00Z';
 const fin = '2026-11-24T15:00:00Z';
 
 describe('fechas en America/Guayaquil', () => {
+  it('las pruebas corren en otra zona (UTC+14), no en la de Ecuador', () => {
+    expect(new Date('2026-11-24T13:30:00Z').getHours()).toBe(3);
+  });
   it('fecha corta: «mar 24 nov»', () => expect(fechaCorta(inicio)).toBe('mar 24 nov'));
   it('fecha completa: «24 de noviembre de 2026»', () => expect(fechaCompleta(inicio)).toBe('24 de noviembre de 2026'));
   it('hora en 24 h: «08:30»', () => expect(hora(inicio)).toBe('08:30'));

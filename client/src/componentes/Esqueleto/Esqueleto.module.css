@@ -5,5 +5,5 @@
   background: var(--color-soft);
   animation: pulso var(--motion-pulse) ease-in-out infinite;
 }
-.linea:last-child { width: 60%; }
+.linea:last-child { width: var(--skeleton-last-width); }
 @keyframes pulso { 50% { background: var(--color-line); } }

@@ -8,3 +8,8 @@
 .proximamente { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
 .descripcion { color: var(--color-muted); }
 .acciones { margin-top: var(--space-5); }
+.pantallaError {
+  max-width: var(--container-max);
+  margin-inline: auto;
+  padding: var(--space-8) var(--gutter);
+}

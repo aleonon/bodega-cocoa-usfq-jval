@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router-dom';
 import { Disposicion } from './componentes/disposicion/Disposicion';
 import { NoEncontrada } from './paginas/NoEncontrada';
 import { PaginaProvisional } from './paginas/PaginaProvisional';
+import { PantallaError } from './paginas/PantallaError';
 
 // Pantallas provisionales: se reemplazan una por una en los siguientes prompts.
 export const PANTALLAS = [
@@ -19,6 +20,8 @@ export const PANTALLAS = [
 export const rutas: RouteObject[] = [
   {
     element: <Disposicion />,
+    // Cualquier error de render o de carga muestra una pantalla en español.
+    errorElement: <PantallaError />,
     children: [
       ...PANTALLAS.map((p) => ({
         path: p.ruta,

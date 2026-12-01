@@ -72,7 +72,8 @@ describe('estados de pantalla', () => {
   it('Esqueleto se anuncia como cargando', () => {
     render(<Esqueleto etiqueta="Consultando disponibilidad…" />);
     const estado = screen.getByRole('status');
-    expect(estado).toHaveAttribute('aria-busy', 'true');
+    // Sin aria-busy en la región viva: si no, el lector no anuncia «Cargando…».
+    expect(estado).not.toHaveAttribute('aria-busy');
     expect(estado).toHaveTextContent('Consultando disponibilidad…');
   });
 });

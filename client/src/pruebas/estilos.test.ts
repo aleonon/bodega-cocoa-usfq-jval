@@ -65,12 +65,13 @@ describe('sin valores sueltos fuera de tokens.css', () => {
   };
   recorrer(src);
 
-  // Única excepción: la consulta @supports del patrón glass de DESIGN.md §5.
-  const limpiar = (t: string) => t.replace(/blur\(1px\)/g, '');
+  // Única excepción: la consulta @supports del patrón glass de DESIGN.md §5, en base.css.
+  const limpiar = (t: string, archivo: string) =>
+    archivo.endsWith('base.css') ? t.replace(/@supports not \(\(backdrop-filter: blur\(1px\)\) or\s*\(-webkit-backdrop-filter: blur\(1px\)\)\)/, '') : t;
 
   for (const archivo of archivos) {
     it(path.relative(src, archivo), () => {
-      const texto = limpiar(fs.readFileSync(archivo, 'utf8'));
+      const texto = limpiar(fs.readFileSync(archivo, 'utf8'), archivo);
       expect(texto, 'color hexadecimal suelto').not.toMatch(/#[0-9a-f]{3,8}\b(?![\w-])/i);
       expect(texto, 'rgb()/hsl() suelto').not.toMatch(/\b(rgba?|hsla?)\(/);
       expect(texto, 'medida en px suelta').not.toMatch(/\d(\.\d+)?px\b/);

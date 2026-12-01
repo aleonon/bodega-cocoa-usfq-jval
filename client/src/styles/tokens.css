@@ -99,6 +99,7 @@
   --icon-size: 18px;
   --nav-height: 64px;
   --skeleton-height: 16px;
+  --skeleton-last-width: 60%;
 
   /* Texto sobre vidrio: solo carbón o negro (DESIGN.md §5, contexto §8) */
   --glass-text: var(--color-coal);
@@ -113,4 +114,7 @@
   /* Puntos de quiebre de referencia. CSS no admite var() en @media, así que
      los componentes repiten estos valores en em: 48em = 768 px. */
   --breakpoint-md: 48em;
+  /* La navegación pasa a horizontal en 64em (1024 px): a 768 px no caben la marca
+     y los 5 enlaces en una sola línea. */
+  --breakpoint-nav: 64em;
 }

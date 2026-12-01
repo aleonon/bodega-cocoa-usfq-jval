@@ -8,7 +8,7 @@ type Props = {
 
 export function Esqueleto({ etiqueta = 'Cargando…', lineas = 3 }: Props) {
   return (
-    <div className={estilos.esqueleto} role="status" aria-busy="true">
+    <div className={estilos.esqueleto} role="status">
       <span className="solo-lector">{etiqueta}</span>
       {Array.from({ length: lineas }, (_, i) => (
         <span key={i} className={estilos.linea} aria-hidden="true" />

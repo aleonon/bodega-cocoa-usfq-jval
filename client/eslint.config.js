@@ -17,11 +17,12 @@ export default tseslint.config(
       // Solo src/api/ habla con Supabase (AGENTS.md).
       'no-restricted-imports': ['error', {
         paths: [{ name: '@supabase/supabase-js', message: 'Solo client/src/api/*.ts llama a Supabase.' }],
+        patterns: [{ group: ['**/api/supabase'], message: 'Usa las funciones de src/api/, no el cliente de Supabase directo.' }],
       }],
     },
   },
   {
-    files: ['src/api/**/*.ts'],
+    files: ['src/api/**/*.ts', 'src/pruebas/supabase.test.ts'],
     rules: { 'no-restricted-imports': 'off' },
   },
 );

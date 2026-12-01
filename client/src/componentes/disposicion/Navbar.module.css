@@ -41,7 +41,7 @@
   cursor: pointer;
 }
 
-/* Móvil: el menú se despliega dentro de la cápsula, en superficie opaca */
+/* Móvil: el menú se despliega dentro de la cápsula de vidrio (texto carbón, ≥ 4.5:1) */
 .lista {
   display: none;
   flex-basis: 100%;
@@ -66,8 +66,8 @@
 .enlace:hover { background: var(--color-soft); }
 .enlace[aria-current='page'] { background: var(--color-coal); color: var(--color-white); }
 
-/* Escritorio (48em = --breakpoint-md) */
-@media (min-width: 48em) {
+/* Escritorio (64em = --breakpoint-nav) */
+@media (min-width: 64em) {
   .botonMenu { display: none; }
   .lista,
   .lista[data-abierto='false'] {
@@ -78,5 +78,7 @@
   }
 }
 
-/* Con el menú abierto la cápsula pasa a panel */
-.barra:has(.lista[data-abierto='true']) { border-radius: var(--radius-panel); }
+/* Con el menú abierto la cápsula pasa a panel (solo en móvil) */
+@media (max-width: 63.99em) {
+  .barra:has(.lista[data-abierto='true']) { border-radius: var(--radius-panel); }
+}
