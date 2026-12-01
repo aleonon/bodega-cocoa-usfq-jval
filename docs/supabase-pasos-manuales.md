@@ -76,8 +76,9 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
 1. En tu computadora, copia `supabase/sql/03b_admins.ejemplo.sql` como `supabase/sql/03b_admins.local.sql`. Ese nombre está en `.gitignore` y nunca se sube.
 2. En la copia, cambia `admin@ejemplo.invalid` por tu correo institucional real, en minúsculas. Si hay varios administradores, agrega una fila por cada uno.
 3. Pega el contenido en el **SQL Editor** y pulsa **Run**.
-4. Regístrate en la web con ese correo y verifica el código. Al confirmar, tu cuenta queda como **administrador habilitado**.
-   - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve (solo si tu correo ya estaba verificado).
+4. Regístrate en la web con ese correo **usando el código** (sin contraseña) y verifícalo. Al confirmar, tu cuenta queda como **administrador habilitado**.
+   - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve, pero solo si tu correo ya estaba verificado y la cuenta se creó con código.
+   - **Una cuenta con contraseña no se promueve sola.** Es a propósito: evita que alguien registre antes tu correo con una contraseña suya y se quede con el rol de administrador cuando tú confirmes el código. Si te pasa, borra ese usuario en **Authentication → Users** y regístrate de nuevo con código.
 
 ## 6. Envío de correos
 
@@ -107,7 +108,15 @@ Si el día de la demo no hay SMTP propio:
 4. La cuenta queda **pendiente**. Apruébala desde el panel de administrador de la web, que es justo parte del recorrido.
 5. Después de la demo, borra esas cuentas desde **Authentication → Users**. Su perfil se borra solo; el historial en `audit_log` se conserva.
 
-*Por confirmar:* si el hook «Before User Created» también se aplica a los usuarios creados desde el panel. Aunque no se aplique, el trigger de `03_cuentas.sql` rechaza los dominios no permitidos.
+*Por confirmar:* si el hook «Before User Created» también se aplica a los usuarios creados desde el panel. Aunque no se aplique, el trigger de `03_cuentas.sql` rechaza los dominios no permitidos. En ese caso Supabase muestra un error genérico («Database error saving new user») en lugar del mensaje en español; la web deberá traducirlo.
+
+**Las cuentas de demostración nunca deben estar en `admin_emails`.** Como tienen contraseña, no se promueven a administrador.
+
+## Notas de seguridad que conviene saber
+
+- **Cambio de correo:** si alguien cambia el correo de su cuenta, el nuevo también tiene que ser USFQ; si no, el cambio se rechaza. Si es válido, el perfil se actualiza y queda registrado en `audit_log`.
+- **Un administrador puede deshabilitar a otro administrador**, pero no a sí mismo. Quitar un correo de `admin_emails` **no** le quita el rol a quien ya es administrador: hay que hacerlo a mano desde el SQL Editor. La forma de revocar el rol se decidirá después.
+- *Por confirmar:* qué hace Supabase con un usuario sin confirmar que se registró con contraseña cuando el dueño real del correo entra con código. Mientras tanto, la promoción automática a administrador ya está protegida (ver el paso 5).
 
 ## 8. Comprobar que `private` no está expuesto
 
@@ -125,10 +134,10 @@ Ejecuta cada consulta en el **SQL Editor**. Al lado va el resultado esperado.
 | 4 | `select domain, user_type from public.allowed_email_domains order by domain;` | 2 filas: `estud.usfq.edu.ec · estudiante` y `usfq.edu.ec · docente_personal` |
 | 5 | `select public.hook_restrict_signup_by_email_domain('{"user":{"email":"a@gmail.com"}}');` | `{"error": {"message": "Usa tu correo USFQ (…@estud.usfq.edu.ec o …@usfq.edu.ec).", "http_code": 403}}` |
 | 6 | `select public.hook_restrict_signup_by_email_domain('{"user":{"email":"a@estud.usfq.edu.ec"}}');` | `{}` |
-| 7 | `select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;` | Incluye `cocoa_al_confirmar_correo` y `cocoa_al_crear_usuario` |
+| 7 | `select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;` | Incluye `cocoa_al_cambiar_correo`, `cocoa_al_confirmar_correo` y `cocoa_al_crear_usuario` |
 | 8 | `select relname, relrowsecurity from pg_class where relname in ('profiles', 'admin_emails', 'allowed_email_domains', 'audit_log', 'email_outbox');` | 5 filas, todas `true` |
 | 9 | `select has_function_privilege('anon', 'public.approve_account(uuid)', 'execute') as anon_aprueba, has_function_privilege('authenticated', 'public.hook_restrict_signup_by_email_domain(jsonb)', 'execute') as auth_hook;` | `false`, `false` |
-| 10 | `select rolbypassrls from pg_roles where rolname = 'postgres';` | `true`. Las funciones del administrador lo necesitan; si sale `false`, avísale al equipo antes de seguir |
+| 10 | `select p.proname, r.rolname as dueno from pg_proc p join pg_roles r on r.oid = p.proowner where p.proname in ('approve_account', 'reject_account', 'is_admin');` y `select tablename, tableowner from pg_tables where tablename = 'profiles';` | El mismo dueño (`postgres`) en las funciones y en `profiles`: así las funciones del administrador no quedan frenadas por RLS |
 | 11 | Tras registrarte con tu correo de administrador: `select email, user_type, status from public.profiles;` | Tu fila con `administrador` y `habilitado` |
 | 12 | Tras registrar a otra persona: `select kind, to_role, status from public.email_outbox order by id desc limit 5;` | Una fila `account_pending · administradores · pendiente` |
 | 13 | Intento con un correo de Gmail desde la web | No se crea la cuenta y se muestra el mensaje «Usa tu correo USFQ…» |
