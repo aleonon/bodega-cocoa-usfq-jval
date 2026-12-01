@@ -12,14 +12,16 @@ import { normalizar } from '../utils/texto';
 import estilos from './Catalogo.module.css';
 import { useTituloDocumento } from './useTituloDocumento';
 
-const cargarTodo = () => Promise.all([listarProductos(), listarCategorias(), listarKits()]);
+const cargarProductos = () => Promise.all([listarProductos(), listarCategorias()]);
 
 export function Catalogo() {
   useTituloDocumento('Catálogo');
   const [parametros, setParametros] = useSearchParams();
   const q = parametros.get('q') ?? '';
   const categoria = parametros.get('categoria') ?? '';
-  const { estado, reintentar } = useCarga(cargarTodo);
+  const { estado, reintentar } = useCarga(cargarProductos);
+  // Los kits se cargan aparte: si fallan, los 30 equipos siguen visibles.
+  const kits = useCarga(listarKits);
 
   // Cambia un parámetro de la URL sin llenar el historial (se puede compartir y recargar).
   function fijar(nombre: 'q' | 'categoria', valor: string) {
@@ -37,7 +39,7 @@ export function Catalogo() {
     const termino = normalizar(q);
     return productos.filter((p) =>
       (!categoria || p.categoria === nombreCategoria) &&
-      (!termino || normalizar(`${p.nombre} ${p.categoria ?? ''}`).includes(termino)));
+      (!termino || normalizar(`${p.nombre} ${p.marca ?? ''} ${p.categoria ?? ''}`).includes(termino)));
   }, [estado, q, categoria]);
 
   return (
@@ -91,6 +93,7 @@ export function Catalogo() {
             </p>
             {filtrados.length === 0 ? (
               <TarjetaVacia
+                nivelTitulo={3}
                 titulo="No encontramos equipos con esos filtros. Quita un filtro o explora otra categoría."
                 accion={{ texto: 'Quitar filtros', a: '/catalogo' }}
               />
@@ -101,14 +104,22 @@ export function Catalogo() {
             )}
           </section>
 
-          {estado.datos[2].length > 0 && (
-            <section className={estilos.seccion} aria-labelledby="titulo-kits">
-              <h2 id="titulo-kits" className={estilos.subtitulo}>Kits</h2>
-              <ul className={catalogo.rejilla}>
-                {estado.datos[2].map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
-              </ul>
-            </section>
-          )}
+          <section className={estilos.seccion} aria-labelledby="titulo-kits">
+            <h2 id="titulo-kits" className={estilos.subtitulo}>Kits</h2>
+            {kits.estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando los kits…" lineas={3} />}
+            {kits.estado.tipo === 'error' && (
+              <MensajeError mensaje="No pudimos cargar los kits. Inténtalo de nuevo." onReintentar={kits.reintentar} />
+            )}
+            {kits.estado.tipo === 'listo' && (
+              kits.estado.datos.length === 0 ? (
+                <p className={estilos.resultado}>Todavía no hay kits en el catálogo.</p>
+              ) : (
+                <ul className={catalogo.rejilla}>
+                  {kits.estado.datos.map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
+                </ul>
+              )
+            )}
+          </section>
         </>
       )}
     </div>

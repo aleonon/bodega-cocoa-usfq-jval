@@ -3,7 +3,10 @@ import { useAgregarAlCarrito } from '../../estado/useAgregarAlCarrito';
 import { Boton } from '../Boton/Boton';
 import estilos from './Catalogo.module.css';
 
-/** «Agregar a mi solicitud» con su mensaje de resultado (anunciado a lectores). */
+/**
+ * «Agregar a mi solicitud» con su mensaje visible junto al botón. El anuncio para
+ * lectores de pantalla sale de la región viva única (Anunciador), no de aquí.
+ */
 export function BotonAgregar({ item, nombre }: { item: ItemCarrito; nombre: string }) {
   const { agregar, cargando, mensaje } = useAgregarAlCarrito();
   return (
@@ -12,11 +15,11 @@ export function BotonAgregar({ item, nombre }: { item: ItemCarrito; nombre: stri
         onClick={() => void agregar(item)}
         cargando={cargando}
         textoCargando="Agregando…"
-        aria-label={`Agregar a mi solicitud: ${nombre}`}
+        aria-label={cargando ? `Agregando a mi solicitud: ${nombre}` : `Agregar a mi solicitud: ${nombre}`}
       >
         Agregar a mi solicitud
       </Boton>
-      <p className={estilos.aviso} role="status">{mensaje}</p>
+      {mensaje && <p className={estilos.aviso}>{mensaje}</p>}
     </>
   );
 }

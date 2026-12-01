@@ -8,6 +8,7 @@ export type Producto = {
   nombre: string;
   slug: string;
   categoria: string | null;
+  marca: string | null;
   imagenUrl: string | null;
   /** serialized_units + stock_units (unidades con serie disponibles + lotes). */
   unidades: number;
@@ -15,7 +16,6 @@ export type Producto = {
 
 export type DetalleProducto = Producto & {
   descripcion: string | null;
-  marca: string | null;
   modelo: string | null;
   imagenes: string[];
 };
@@ -45,16 +45,16 @@ export class ErrorCatalogo extends Error {
 
 const MENSAJE_ERROR = 'No pudimos cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.';
 
-const COLUMNAS_PRODUCTO = 'id, name, slug, category, image_url, serialized_units, stock_units';
-const COLUMNAS_DETALLE = `${COLUMNAS_PRODUCTO}, description, vendor, model_number`;
+const COLUMNAS_PRODUCTO = 'id, name, slug, category, vendor, image_url, serialized_units, stock_units';
+const COLUMNAS_DETALLE = `${COLUMNAS_PRODUCTO}, description, model_number`;
 const COLUMNAS_KIT = 'id, name, slug, description, image_url, items';
 const MAX_IMAGENES = 3;
 
 type FilaProducto = {
-  id: number; name: string; slug: string; category: string | null; image_url: string | null;
+  id: number; name: string; slug: string; category: string | null; vendor: string | null; image_url: string | null;
   serialized_units: number | null; stock_units: number | null;
 };
-type FilaDetalle = FilaProducto & { description: string | null; vendor: string | null; model_number: string | null };
+type FilaDetalle = FilaProducto & { description: string | null; model_number: string | null };
 type FilaKit = {
   id: number; name: string; slug: string; description: string | null; image_url: string | null;
   items: { product_id: number; product: string; quantity: number }[] | null;
@@ -73,6 +73,7 @@ const aProducto = (f: FilaProducto): Producto => ({
   nombre: f.name,
   slug: f.slug,
   categoria: f.category,
+  marca: f.vendor,
   imagenUrl: f.image_url,
   unidades: (f.serialized_units ?? 0) + (f.stock_units ?? 0),
 });
@@ -112,7 +113,6 @@ export async function obtenerProducto(slug: string): Promise<DetalleProducto | n
   return {
     ...base,
     descripcion: fila.description,
-    marca: fila.vendor,
     modelo: fila.model_number,
     imagenes: imagenes.length > 0 ? imagenes.map((i) => i.url) : base.imagenUrl ? [base.imagenUrl] : [],
   };
