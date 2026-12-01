@@ -31,7 +31,12 @@
 
 /* Fichas */
 .migas { font-size: var(--text-sm); }
-.migas a { color: var(--color-coal); }
+.migas a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-height);
+  color: var(--color-coal);
+}
 .ficha {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ficha-photo-min)), 1fr));

@@ -12,7 +12,9 @@ const MENSAJE_GENERICO = 'No pudimos cargar esta información. Inténtalo de nue
  * y expone los tres estados de pantalla. `reintentar` vuelve a pedir los datos.
  */
 export function useCarga<T>(cargar: () => Promise<T>, clave = '') {
-  const [estado, setEstado] = useState<EstadoCarga<T>>({ tipo: 'cargando' });
+  // Cada resultado guarda la clave con la que se pidió: si la clave cambió (otro
+  // slug), el resultado viejo no se muestra y la pantalla vuelve a «cargando».
+  const [resultado, setResultado] = useState<{ clave: string; estado: EstadoCarga<T> } | null>(null);
   const [intento, setIntento] = useState(0);
   const cargarRef = useRef(cargar);
 
@@ -23,17 +25,19 @@ export function useCarga<T>(cargar: () => Promise<T>, clave = '') {
   useEffect(() => {
     let vigente = true;
     cargarRef.current().then(
-      (datos) => { if (vigente) setEstado({ tipo: 'listo', datos }); },
-      (error: unknown) => { if (vigente) setEstado({ tipo: 'error', mensaje: mensajeDe(error) }); },
+      (datos) => { if (vigente) setResultado({ clave, estado: { tipo: 'listo', datos } }); },
+      (error: unknown) => { if (vigente) setResultado({ clave, estado: { tipo: 'error', mensaje: mensajeDe(error) } }); },
     );
     return () => { vigente = false; };
   }, [clave, intento]);
 
   const reintentar = useCallback(() => {
-    setEstado({ tipo: 'cargando' });
+    setResultado(null);
     setIntento((n) => n + 1);
   }, []);
 
+  const estado: EstadoCarga<T> =
+    resultado && resultado.clave === clave ? resultado.estado : { tipo: 'cargando' };
   return { estado, reintentar };
 }
 

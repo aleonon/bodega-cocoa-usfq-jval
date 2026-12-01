@@ -7,12 +7,15 @@ type Props = {
   descripcion?: string;
   /** Siguiente acción sugerida, por ejemplo «Explorar catálogo». */
   accion?: { texto: string; a: string };
+  /** Nivel del encabezado según dónde se use (por defecto h2). */
+  nivelTitulo?: 2 | 3;
 };
 
-export function TarjetaVacia({ titulo, descripcion, accion }: Props) {
+export function TarjetaVacia({ titulo, descripcion, accion, nivelTitulo = 2 }: Props) {
+  const Titulo = nivelTitulo === 3 ? 'h3' : 'h2';
   return (
     <section className={estilos.tarjeta}>
-      <h2 className={estilos.titulo}>{titulo}</h2>
+      <Titulo className={estilos.titulo}>{titulo}</Titulo>
       {descripcion && <p className={estilos.descripcion}>{descripcion}</p>}
       {accion && <Link className={clasesBoton('secundario')} to={accion.a}>{accion.texto}</Link>}
     </section>

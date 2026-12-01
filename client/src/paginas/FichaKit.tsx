@@ -40,7 +40,7 @@ export function FichaKit() {
                 {kit.componentes.map((c) => (
                   <li key={c.productoId}>
                     {c.slug ? <Link to={`/catalogo/${c.slug}`}>{c.nombre}</Link> : <span>{c.nombre}</span>}
-                    <span className={estilos.cantidad} aria-label={`cantidad ${c.cantidad}`}>× {c.cantidad}</span>
+                    <span className={estilos.cantidad}><span className="solo-lector">cantidad: </span>× {c.cantidad}</span>
                   </li>
                 ))}
               </ul>
