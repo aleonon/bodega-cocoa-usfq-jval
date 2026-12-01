@@ -22,7 +22,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/api/**/*.ts', 'src/pruebas/supabase.test.ts'],
+    files: ['src/api/**/*.ts', 'src/pruebas/supabase.test.ts', 'src/pruebas/api-*.test.ts'],
     rules: { 'no-restricted-imports': 'off' },
   },
 );
