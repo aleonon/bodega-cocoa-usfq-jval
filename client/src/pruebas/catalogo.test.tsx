@@ -21,6 +21,19 @@ vi.mock('../api/catalogo', async (original) => {
   };
 });
 
+// Sesión simulada: por defecto, una cuenta habilitada (los casos sin sesión están en cuenta.test.tsx).
+vi.mock('../api/cuenta', async (original) => {
+  const real = await original<typeof import('../api/cuenta')>();
+  return {
+    ...real,
+    obtenerSesion: vi.fn(async () => ({ id: 'u1', correo: 'zz@estud.usfq.edu.ec' })),
+    escucharSesion: vi.fn(() => () => {}),
+    obtenerMiPerfil: vi.fn(async () => ({ id: 'u1', correo: 'zz@estud.usfq.edu.ec', nombre: 'Prueba', carrera: 'Cine',
+      tipo: 'estudiante', estado: 'habilitado', motivoRechazo: null })),
+    salir: vi.fn(async () => {}),
+  };
+});
+
 const PRODUCTOS: Producto[] = [
   { id: 1, nombre: 'Sony FX3', slug: 'sony-fx3', categoria: 'Cámaras', marca: 'Sony', imagenUrl: 'https://ejemplo.invalid/fx3.jpg', unidades: 1 },
   { id: 2, nombre: 'TASCAM DR-40', slug: 'tascam-dr-40', categoria: 'Grabadoras y Mezcladoras', marca: 'TASCAM', imagenUrl: 'https://ejemplo.invalid/dr40.jpg', unidades: 9 },
@@ -229,22 +242,23 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
   it('en tarjeta, ficha y kit llama a agregarAlCarrito() y muestra su mensaje', async () => {
     const usuario = userEvent.setup();
     abrir('/catalogo');
+    await screen.findByRole('link', { name: 'Mi cuenta: Prueba' }); // sesión cargada
     const boton = await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' });
     await usuario.click(boton);
-    expect(await within(boton.closest('article')!).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
-    // Se anuncia en la región viva única, no en una por tarjeta.
+    // Se muestra en el aviso global (una sola región role="status").
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
     expect(document.querySelectorAll('[role="status"][aria-live]')).toHaveLength(1);
-    expect(document.querySelector('[data-anunciador]')).toHaveTextContent('El carrito todavía no está disponible.');
     const kits = screen.getByRole('region', { name: 'Kits' });
     await usuario.click(within(kits).getByRole('button', { name: 'Agregar a mi solicitud: KIT Sony FX3 #1' }));
-    expect(await within(kits).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
   });
 
   it('también desde la ficha', async () => {
     const usuario = userEvent.setup();
     abrir('/catalogo/tascam-dr-40');
+    await screen.findByRole('link', { name: 'Mi cuenta: Prueba' }); // sesión cargada
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' }));
-    expect(await within(screen.getByRole('main')).findByText('El carrito todavía no está disponible.')).toBeInTheDocument();
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
   });
 });
 

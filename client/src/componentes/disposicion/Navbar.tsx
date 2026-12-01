@@ -1,5 +1,6 @@
 import { useId, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent } from 'react';
-import { Link, NavLink } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { useSesion } from '../../estado/Sesion';
 import { Contenedor } from './Contenedor';
 import estilos from './Navbar.module.css';
 
@@ -7,8 +8,6 @@ const ENLACES = [
   { a: '/catalogo', texto: 'Catálogo' },
   { a: '/mis-solicitudes', texto: 'Mis solicitudes' },
   { a: '/carrito', texto: 'Carrito' },
-  { a: '/mi-cuenta', texto: 'Mi cuenta' },
-  { a: '/entrar', texto: 'Entrar' },
 ];
 
 // Mismo punto de quiebre que Navbar.module.css (--breakpoint-nav).
@@ -26,6 +25,8 @@ function useEsEscritorio() {
 }
 
 export function Navbar() {
+  const { usuario, perfil, esAdmin, salir } = useSesion();
+  const navegar = useNavigate();
   const [abierto, setAbierto] = useState(false);
   const esEscritorio = useEsEscritorio();
   const botonRef = useRef<HTMLButtonElement>(null);
@@ -74,6 +75,31 @@ export function Navbar() {
                 </NavLink>
               </li>
             ))}
+            {esAdmin && (
+              <li>
+                <NavLink to="/admin" className={estilos.enlace} onClick={() => setAbierto(false)}>Administración</NavLink>
+              </li>
+            )}
+            {usuario ? (
+              <>
+                <li>
+                  <NavLink to="/mi-cuenta" className={estilos.enlace} onClick={() => setAbierto(false)}
+                    aria-label={`Mi cuenta: ${perfil?.nombre || usuario.correo}`}>
+                    <span className={estilos.nombre}>{perfil?.nombre || usuario.correo}</span>
+                  </NavLink>
+                </li>
+                <li>
+                  <button type="button" className={estilos.enlace}
+                    onClick={async () => { setAbierto(false); await salir(); navegar('/'); }}>
+                    Salir
+                  </button>
+                </li>
+              </>
+            ) : (
+              <li>
+                <NavLink to="/entrar" className={estilos.enlace} onClick={() => setAbierto(false)}>Entrar</NavLink>
+              </li>
+            )}
           </ul>
         </nav>
       </Contenedor>

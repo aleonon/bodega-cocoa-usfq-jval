@@ -1,16 +1,11 @@
 import type { ItemCarrito } from '../../api/carrito';
 import { useAgregarAlCarrito } from '../../estado/useAgregarAlCarrito';
 import { Boton } from '../Boton/Boton';
-import estilos from './Catalogo.module.css';
 
-/**
- * «Agregar a mi solicitud» con su mensaje visible junto al botón. El anuncio para
- * lectores de pantalla sale de la región viva única (Anunciador), no de aquí.
- */
+/** «Agregar a mi solicitud». El resultado se muestra en el aviso global (Avisos). */
 export function BotonAgregar({ item, nombre }: { item: ItemCarrito; nombre: string }) {
-  const { agregar, cargando, mensaje } = useAgregarAlCarrito();
+  const { agregar, cargando } = useAgregarAlCarrito();
   return (
-    <>
       <Boton
         onClick={() => void agregar(item)}
         cargando={cargando}
@@ -19,7 +14,5 @@ export function BotonAgregar({ item, nombre }: { item: ItemCarrito; nombre: stri
       >
         Agregar a mi solicitud
       </Boton>
-      {mensaje && <p className={estilos.aviso}>{mensaje}</p>}
-    </>
   );
 }

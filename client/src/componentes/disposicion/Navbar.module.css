@@ -64,6 +64,8 @@
   text-decoration: none;
 }
 .enlace:hover { background: var(--color-soft); }
+button.enlace { border: 0; background: transparent; font: inherit; font-weight: var(--weight-semibold); cursor: pointer; }
+.nombre { max-width: var(--card-min-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .enlace[aria-current='page'] { background: var(--color-coal); color: var(--color-white); }
 
 /* Escritorio (64em = --breakpoint-nav) */
