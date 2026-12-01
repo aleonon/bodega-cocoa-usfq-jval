@@ -1,0 +1,351 @@
+# API de reservas (carrito, solicitudes y decisión del administrador)
+
+Contrato de `supabase/sql/04_reservas.sql` para quien construye la interfaz. **No hace falta leer el SQL.**
+Criterios cubiertos: CA-3.1 a CA-3.9 y CA-4.1 a CA-4.7 de `docs/specs/01-recorrido-2-dic.md`.
+
+## Reglas generales
+
+- Solo `client/src/api/*.ts` llama a estas funciones (AGENTS.md).
+- Todo se llama con la **clave pública** y la sesión de la persona. Las funciones validan dentro de la base la sesión, el estado de la cuenta y el rol: ocultar un botón no basta, pero tampoco hace falta repetir la validación en el cliente.
+- **Nada se escribe con `insert`, `update` ni `delete` directo.** Las tablas solo admiten `select` (lo propio; el administrador ve todo). Cualquier cambio pasa por una función de abajo.
+- Fechas: envía `timestamptz` en ISO 8601 **con zona** (por ejemplo `2026-12-10T10:00:00-05:00`). La base guarda UTC. Muestra en `America/Guayaquil`, 24 h.
+- Ventanas `[inicio, fin)`: una solicitud que termina a las 12:00 y otra que empieza a las 12:00 **no** chocan.
+- Errores: con supabase-js llegan en `error.message` (texto en español, listo para mostrar). `error.code` trae el SQLSTATE:
+  - `42501` permiso o cuenta no habilitada,
+  - `22023` dato inválido o regla de negocio,
+  - `P0002` no existe,
+  - `P0001` equipo no disponible (en `error.details` va `product_id=<id>`).
+- Algunos resultados **no son errores** pero sí avisos: carrito vencido (`aviso`) y aprobación de una solicitud vencida (`ok: false`). Revisa siempre `data`.
+- **Traduce en `client/src/api` los errores técnicos** antes de mostrarlos: `permission denied …` (sesión vencida o rol `anon`: «Necesitas iniciar sesión.») y `invalid input syntax …` (fecha mal formada: valida el formato en el formulario). Los mensajes de las funciones ya vienen en español y se pueden mostrar tal cual.
+
+### Mensajes comunes a todas las funciones de persona
+
+| Situación | `error.message` |
+|---|---|
+| Sin sesión | «Necesitas iniciar sesión.» |
+| Cuenta `pendiente` (CA-1.4) | «Tu cuenta está en revisión; podrás solicitar cuando COCOA la habilite.» |
+| Cuenta `sin_verificar` | «Verifica tu correo para continuar.» |
+| Cuenta `rechazado` o `deshabilitado` | «Tu cuenta no está habilitada para solicitar equipos.» |
+| Llamada con `anon` | `permission denied for function …` (no hay sesión: lleva a /ingresar) |
+
+### Mensajes comunes a las funciones del administrador
+
+| Situación | `error.message` |
+|---|---|
+| Quien llama no es administrador habilitado (CA-4.6) | «Solo un administrador de COCOA puede hacer esto.» |
+
+## Forma del carrito (`CarritoJson`)
+
+Lo devuelven `get_cart`, `add_to_cart`, `remove_from_cart` y `set_cart_window`:
+
+```json
+{
+  "cart": {
+    "id": 12,
+    "start_at": "2026-12-10T15:00:00+00:00",
+    "end_at": "2026-12-10T17:00:00+00:00",
+    "created_at": "2026-12-01T13:00:00+00:00",
+    "expires_at": "2026-12-01T14:00:00+00:00",
+    "items": [
+      { "product_id": 10, "kit_id": null, "name": "Grabadora portátil Tascam DR-05", "quantity": 2 },
+      { "product_id": null, "kit_id": 1, "name": "KIT Sony PXW-Z90V #1", "quantity": 1 }
+    ]
+  },
+  "aviso": null
+}
+```
+
+- `cart` es `null` si no hay carrito.
+- `aviso` es `"Tu carrito venció. Vuelve a armarlo."` cuando el carrito pasó de 60 minutos y se acaba de descartar (CA-3.2). Muéstralo una vez; la siguiente llamada ya devuelve `aviso: null`.
+- `expires_at` sirve para mostrar el tiempo restante. Agregar ítems **no** lo extiende.
+- `start_at` y `end_at` son `null` hasta que se elija la ventana.
+
+---
+
+## `get_cart()`
+
+Abre el carrito de la persona. Si venció, lo vacía y avisa (CA-3.2).
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** ninguno.
+- **Devuelve:** `CarritoJson`.
+- **Errores:** solo los comunes.
+
+```ts
+const { data, error } = await supabase.rpc('get_cart');
+if (data?.aviso) mostrarAviso(data.aviso);
+```
+
+## `add_to_cart(p_product_id, p_kit_id, p_quantity)`
+
+Agrega un producto **o** un kit, sumando a lo que ya había. Crea el carrito si no existe o si venció. **No reserva** (CA-3.1, CA-3.2, CA-1.4).
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:**
+  - `p_product_id` `bigint | null`. Exactamente uno de los dos.
+  - `p_kit_id` `bigint | null`.
+  - `p_quantity` `integer`, por defecto 1. Se **suma** a la cantidad actual.
+- **Tope:** unidades del catálogo sin mirar fechas (unidades con serie en estado «disponible» + lotes). Para un kit, cuántos kits completos alcanzan. La disponibilidad por fechas se ve con `get_availability`.
+- **SUPUESTO:** el tope es por línea. No suma las unidades del mismo producto que entran por un kit del carrito; ese exceso se detecta al enviar («Ese equipo ya no está disponible…»).
+- **Devuelve:** `CarritoJson`. Si había un carrito vencido, `aviso` lo dice y el ítem queda en un carrito nuevo.
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| Ambos o ninguno de producto y kit | «Elige un equipo o un kit.» |
+| Cantidad < 1 | «La cantidad debe ser al menos 1.» |
+| Cantidad > 1000 | «La cantidad es demasiado grande.» |
+| Producto inexistente | «No encontramos ese equipo.» |
+| Kit inexistente o sin componentes | «No encontramos ese kit.» |
+| Pasa el tope (CA-3.1) | «Solo hay 3 unidades de este equipo.» / «Solo hay 1 unidad de este equipo.» / «Solo hay 2 unidades de este kit.» |
+| Producto o kit sin unidades | «Este equipo no tiene unidades disponibles.» / «Este kit no tiene unidades disponibles.» |
+
+Si hay error, el carrito no cambia.
+
+```ts
+const { data, error } = await supabase.rpc('add_to_cart', {
+  p_product_id: 10, p_kit_id: null, p_quantity: 2,
+});
+```
+
+## `remove_from_cart(p_product_id, p_kit_id)`
+
+Quita del carrito un producto o un kit (la línea completa).
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** `p_product_id` o `p_kit_id` (exactamente uno).
+- **Devuelve:** `CarritoJson`. Si el ítem no estaba, no hace nada.
+- **Errores:** «Elige un equipo o un kit.» y los comunes.
+
+Para bajar la cantidad: `remove_from_cart` y luego `add_to_cart` con la nueva cantidad.
+
+```ts
+await supabase.rpc('remove_from_cart', { p_product_id: 10, p_kit_id: null });
+```
+
+## `set_cart_window(p_start, p_end)`
+
+Elige la ventana común de retiro y devolución del carrito (CA-3.3).
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** `p_start`, `p_end` `timestamptz`.
+- **Reglas activas** (PRD §4.3):
+  - fin posterior al inicio; inicio en el futuro (sin antelación mínima, r18);
+  - inicio y fin en múltiplos de 30 minutos (r14);
+  - el **retiro** (inicio) entre 08:30 y 17:00, hora de Ecuador (r15).
+- **Reglas desactivadas** (SUPUESTO, ver «Parámetros»): días de la semana, feriados, horario de devolución y duración máxima. Si alguien las activa en `app_settings`, aparecen sus mensajes.
+- **Devuelve:** `CarritoJson`. Si el carrito venció: `{ cart: null, aviso: "Tu carrito venció. Vuelve a armarlo." }` (sin error).
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| Sin carrito | «Tu carrito está vacío.» |
+| Falta inicio o fin | «Elige la fecha y hora de inicio y de fin.» |
+| Fin ≤ inicio | «La fecha de fin debe ser posterior a la de inicio.» |
+| Inicio ya pasó | «El inicio debe ser en el futuro.» |
+| Hora fuera de la malla | «Elige horas en intervalos de 30 minutos (por ejemplo, 10:00 o 10:30).» |
+| Retiro fuera de horario | «Los retiros son de 08:30 a 17:00 (hora de Ecuador).» |
+| *(si se activa)* día sin atención | «COCOA no atiende retiros ese día.» |
+| *(si se activa)* feriado o día bloqueado | «Ese día COCOA no atiende (feriado o día bloqueado).» |
+| *(si se activa)* devolución fuera de horario | «Las devoluciones son de HH:MM a HH:MM (hora de Ecuador).» |
+| *(si se activa)* demasiado largo | «El préstamo no puede durar más de N días.» |
+
+```ts
+const { data, error } = await supabase.rpc('set_cart_window', {
+  p_start: '2026-12-10T10:00:00-05:00',
+  p_end:   '2026-12-10T12:00:00-05:00',
+});
+```
+
+## `get_availability(p_product_ids, p_start, p_end)`
+
+Cuántas unidades de cada producto están libres en una ventana (CA-3.4). Antes vence las solicitudes pendientes cuyo inicio ya llegó.
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** `p_product_ids` `bigint[]` (máximo 200), `p_start`, `p_end` `timestamptz`.
+- **Devuelve:** una fila por producto existente, ordenadas por id:
+  `{ product_id, total_units, free_units }[]`
+  - `total_units`: unidades sin mirar fechas (serie «disponible» + lote).
+  - `free_units`: unidades con serie sin una reserva activa que se solape con la ventana, más, por lote, `cantidad − suma de reservas activas que se solapan`.
+  - **Limitación conservadora en lotes** (es la regla de la spec: «suma de reservas solapadas»): dos reservas del mismo lote que no coinciden entre sí, pero ambas tocan la ventana, se suman. Puede decir «No disponible» aunque en ningún instante falten piezas. Nunca sobrerreserva. `submit_request` usa la misma regla; `approve_request` sí mide el pico simultáneo.
+- **Cómo mostrarlo:** «Disponible» si `free_units ≥` cantidad del carrito; si no, «No disponible». Para un kit, consulta sus componentes (de `v_kits.items`) y multiplica por la cantidad de kits; si un mismo producto está suelto y dentro de un kit, suma ambas cantidades.
+- **No** aplica las reglas de horario: solo exige fin > inicio.
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| Falta inicio o fin | «Elige la fecha y hora de inicio y de fin.» |
+| Fin ≤ inicio | «La fecha de fin debe ser posterior a la de inicio.» |
+| Más de 200 ids | «Consulta como máximo 200 equipos a la vez.» |
+
+```ts
+const { data, error } = await supabase.rpc('get_availability', {
+  p_product_ids: [10, 18, 5],
+  p_start: carrito.start_at, p_end: carrito.end_at,
+});
+// data: [{ product_id: 5, total_units: 18, free_units: 18 }, …]
+```
+
+## `submit_request(p_purpose)`
+
+Envía el carrito como solicitud. **Una sola transacción, todo o nada** (CA-3.5 a CA-3.9).
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** `p_purpose` `text | null`, opcional, máximo 500 caracteres (se recortan espacios).
+- **Qué hace:**
+  1. vuelve a validar la ventana (las reglas de `set_cart_window`);
+  2. vence lo pendiente que ya empezó;
+  3. expande los kits a sus componentes (producto × cantidad × número de kits);
+     (**SUPUESTO:** se ignora `kit_items.asset_id`, nulo en todo el demo; el kit toma cualquier unidad libre del producto);
+  4. por cada producto asigna unidades concretas: primero unidades con serie, después lotes por cantidad;
+  5. si un producto no alcanza, **no crea nada** y falla nombrando el equipo;
+  6. si todo alcanza: solicitud `pendiente`, unidades retenidas, carrito vaciado, registro en `audit_log` y aviso a los administradores en `email_outbox`.
+- **Devuelve:**
+  - éxito: `{ ok: true, request_id, status: "pendiente", start_at, end_at, aviso: null }`. Muestra «Pendiente de aprobación».
+  - carrito vencido (sin error): `{ ok: false, request_id: null, aviso: "Tu carrito venció. Vuelve a armarlo." }`.
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| Sin carrito o sin ítems | «Tu carrito está vacío.» |
+| Sin ventana | «Elige las fechas de retiro y devolución.» |
+| Ventana ya no válida (por ejemplo, el inicio pasó) | los mensajes de `set_cart_window` |
+| Propósito > 500 | «El propósito no puede pasar de 500 caracteres.» |
+| Un equipo no alcanza (CA-3.6, 3.7, 3.8, 3.9) | «Ese equipo ya no está disponible en esas fechas. Equipo: Grabadora portátil Tascam DR-05.» (`code` `P0001`, `details` `product_id=10`) |
+
+Si falla, el carrito **queda igual**, para que la persona cambie fechas o cantidades.
+
+```ts
+const { data, error } = await supabase.rpc('submit_request', { p_purpose: 'Documental de clase' });
+if (error) mostrarError(error.message);
+else if (!data.ok) mostrarAviso(data.aviso);
+else irA(`/mis-solicitudes/${data.request_id}`);
+```
+
+## `expire_requests()`
+
+Pasa a `vencida` las solicitudes `pendiente` cuyo inicio ya llegó y libera sus unidades. **No hace falta llamarla**: la llaman `submit_request`, `get_availability` y `approve_request`. Sirve si la interfaz quiere refrescar estados antes de mostrar una lista.
+
+- **Quién:** cuenta `habilitado`.
+- **Parámetros:** ninguno.
+- **Devuelve:** `integer`, cuántas venció.
+- **Errores:** solo los comunes.
+
+```ts
+const { data: vencidas } = await supabase.rpc('expire_requests');
+```
+
+## `approve_request(p_id)`
+
+Aprueba la solicitud **completa** (CA-4.2, CA-4.5, CA-4.7). No hay aprobación parcial ni edición (CA-4.4, E30-01).
+
+- **Quién:** administrador habilitado.
+- **Parámetros:** `p_id` `bigint`.
+- **Qué comprueba:** que siga `pendiente`, que su inicio sea futuro y que todas sus unidades sigan retenidas y en estado «disponible». En lotes, que el **pico de ocupación simultánea** dentro de la ventana no supere la cantidad del lote (por si el lote se redujo después de enviar).
+- **Devuelve:**
+  - éxito: `{ ok: true, status: "aprobada", message: null }`. Queda en `audit_log` y se avisa a la persona en `email_outbox`.
+  - **inicio ya pasado (CA-4.5), sin error:** `{ ok: false, status: "vencida", message: "La solicitud venció: su inicio ya pasó y no se puede aprobar." }`. Se devuelve en lugar de lanzar un error porque un error desharía el paso a `vencida`. Muestra `message` y refresca la lista.
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| No existe | «No encontramos esa solicitud.» |
+| No está pendiente | «La solicitud está «aprobada» y no se puede aprobar.» (o el estado que tenga) |
+| Una unidad ya no está disponible (CA-4.7) | «No se puede aprobar: «Atomos Disco duro Mastercaddy 4k» ya no está disponible (mantenimiento o baja). Rechaza la solicitud con un motivo.» |
+
+```ts
+const { data, error } = await supabase.rpc('approve_request', { p_id: 42 });
+if (error) mostrarError(error.message);          // CA-4.7: ofrece «Rechazar»
+else if (!data.ok) mostrarAviso(data.message);   // CA-4.5: quedó vencida
+```
+
+## `reject_request(p_id, p_reason)`
+
+Rechaza la solicitud completa con motivo y libera sus unidades al momento (CA-4.3).
+
+- **Quién:** administrador habilitado.
+- **Parámetros:** `p_id` `bigint`; `p_reason` `text`, de 5 a 500 caracteres (se recortan espacios).
+- **Devuelve:** `{ ok: true, status: "rechazada", message: null }`. Queda en `audit_log`; la persona recibe el aviso en `email_outbox` y ve el motivo en `my_requests.rejection_reason`.
+- Solo rechaza solicitudes `pendiente`. **Decisión:** no llama a `expire_requests`; una pendiente cuyo inicio ya pasó y que aún no se marcó vencida queda `rechazada` si el administrador la rechaza primero. En ambos casos libera las unidades.
+- **Errores:**
+
+| Situación | `error.message` |
+|---|---|
+| Motivo corto o vacío | «Escribe un motivo de al menos 5 caracteres.» |
+| Motivo largo | «El motivo no puede pasar de 500 caracteres.» |
+| No existe | «No encontramos esa solicitud.» |
+| No está pendiente | «La solicitud está «rechazada» y no se puede rechazar.» (o el estado que tenga) |
+
+```ts
+const { data, error } = await supabase.rpc('reject_request', {
+  p_id: 42, p_reason: 'Una unidad está en mantenimiento',
+});
+```
+
+---
+
+## Vistas
+
+### `admin_requests` (bandeja de /admin, CA-4.1)
+
+- **Quién:** administrador. Cualquier otra persona recibe **cero filas** (no error).
+- **Columnas:** `id`, `status`, `status_label` («Pendiente de aprobación», «Aprobada», «En préstamo», «Devuelta», «Rechazada», «Cancelada», «Vencida»), `user_id`, `requester_name`, `requester_email`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_by`, `resolved_at`, `items` (`[{ product_id, product, quantity }]`, ya expandidos; un kit aparece como sus componentes).
+- Sin series, costos ni notas.
+
+```ts
+const { data, error } = await supabase
+  .from('admin_requests')
+  .select('*')
+  .eq('status', 'pendiente')
+  .order('created_at', { ascending: true });   // S04: cola por hora de envío
+```
+
+### `my_requests` (solicitudes de la persona)
+
+- **Quién:** cualquier sesión; cada persona ve solo las suyas.
+- **Columnas:** `id`, `status`, `status_label`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_at`, `items`.
+
+```ts
+const { data, error } = await supabase
+  .from('my_requests').select('*').order('created_at', { ascending: false });
+```
+
+### Tablas legibles (solo `select`)
+
+| Tabla | Quién ve qué |
+|---|---|
+| `app_settings` | Todos, también sin sesión. Úsala para armar el selector de horas. |
+| `carts`, `cart_items` | Lo propio; el administrador, todo. Mejor usa `get_cart`, que además descarta el vencido. |
+| `requests`, `request_items` | Lo propio; el administrador, todo. |
+| `asset_reservations`, `stock_reservations` | Las reservas de las solicitudes propias; el administrador, todas. Solo ids de unidad, nunca series. |
+
+## Parámetros (`app_settings`)
+
+`value = null` significa regla **desactivada**. Se cambian desde el SQL Editor; el cliente no puede escribirlos.
+
+| key | Valor | Origen |
+|---|---|---|
+| `cart_minutes` | `60` | PRD §4.3 r13 |
+| `slot_minutes` | `30` | PRD §4.3 r14 |
+| `timezone` | `"America/Guayaquil"` | contexto §6 |
+| `pickup_first_time` | `"08:30"` | PRD §4.3 r15 |
+| `pickup_last_time` | `"17:00"` | PRD §4.3 r15 (17:00 frente a 17:20 es supuesto del equipo, E23-05) |
+| `min_advance_minutes` | `0` | PRD §4.3 r18 |
+| `pickup_weekdays` | `null` | **SUPUESTO**: «días hábiles» sin definir cuáles. Ej.: `[1,2,3,4,5]` |
+| `blocked_dates` | `null` | **SUPUESTO**: sin calendario de feriados (S20). Ej.: `["2026-12-25"]` |
+| `return_first_time`, `return_last_time` | `null` | **SUPUESTO**: el PRD no define el horario de devolución |
+| `max_duration_days` | `null` | **SUPUESTO**: «hasta un semestre» sin cifra |
+
+No están parametrizados (quedan fuera hasta que el cliente los defina): colchón de 30 min entre préstamos (r17, S06) y plazo máximo de retención de una pendiente (S26).
+
+## Prueba de concurrencia (CA-3.6)
+
+`scripts/probar-concurrencia.mjs` comprueba contra el proyecto real, con envíos simultáneos (`Promise.all`): 1 unidad y 3 solicitantes ⇒ 1 éxito; 2 unidades y 3 solicitantes ⇒ 2 éxitos; 1 unidad y ventanas contiguas ⇒ ambas pasan; lote de 18 y 3 × 7 piezas ⇒ 2 éxitos. Usa `/supabase-js` (devDependency de la raíz, la misma versión que el cliente, porque el script necesita iniciar sesión como lo hará la interfaz). Para correrlo:
+
+1. Ejecuta `04_reservas.sql` en el SQL Editor (después de catálogo → 02 → 03).
+2. Crea 3 cuentas de prueba **con contraseña** (Authentication → Users → *Add user*, marcando *Auto Confirm*), con correos `@estud.usfq.edu.ec` o `@usfq.edu.ec` de demostración. Apruébalas desde /admin o con `approve_account` hasta que estén `habilitado`.
+3. Copia `scripts/concurrencia.env.ejemplo` a `.env.test` en la raíz (está en `.gitignore`) y llénalo con la URL, la **clave pública** y las 3 cuentas.
+4. `npm install` en la raíz y luego `npm run probar:concurrencia`.
+5. Al final, rechaza desde /admin las solicitudes con propósito «PRUEBA DE CONCURRENCIA — rechazar» (quedan en fechas aleatorias, años adelante).
+
+Resultado esperado: «✔ Los 4 escenarios cumplen.» y código de salida 0.
