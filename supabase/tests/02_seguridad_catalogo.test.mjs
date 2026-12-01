@@ -1,0 +1,76 @@
+// CA-2.3 · El catálogo se lee con la clave pública, pero sin costos, series ni notas.
+// Necesita el SQL del profesor en data-private/catalogo_demo.sql (no está en git).
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { nuevaBase, como, debeFallar, leer, RUTA_CATALOGO } from './ayudas.mjs';
+
+const hayCatalogo = fs.existsSync(RUTA_CATALOGO);
+const opciones = hayCatalogo ? {} : { skip: 'falta data-private/catalogo_demo.sql (no se versiona)' };
+let db;
+
+before(async () => {
+  if (!hayCatalogo) return;
+  db = await nuevaBase();
+  await db.exec(fs.readFileSync(RUTA_CATALOGO, 'utf8'));
+});
+
+test('sin el script 02 (valor nuevo de Supabase), anon no lee v_catalogo', opciones, async () => {
+  const msg = await como(db, 'anon', null, () => debeFallar(db.query('select count(*) from public.v_catalogo')));
+  assert.match(msg, /permission denied/);
+});
+
+test('el script 02 es idempotente (se ejecuta dos veces)', opciones, async () => {
+  const script = leer('supabase/sql/02_seguridad_catalogo.sql');
+  await db.exec(script);
+  await db.exec(script);
+});
+
+test('anon lee v_catalogo (30 productos) y v_kits', opciones, async () => {
+  await como(db, 'anon', null, async () => {
+    const c = await db.query('select count(*)::int n from public.v_catalogo');
+    assert.equal(c.rows[0].n, 30);
+    const k = await db.query('select count(*)::int n from public.v_kits');
+    assert.ok(k.rows[0].n > 0);
+  });
+});
+
+for (const col of ['cost_price', 'serial_number', 'notes', 'purchased_on', 'daily_rate']) {
+  test(`anon y authenticated NO leen assets.${col}`, opciones, async () => {
+    for (const rol of ['anon', 'authenticated']) {
+      const msg = await como(db, rol, null, () => debeFallar(db.query(`select ${col} from public.assets`)));
+      assert.match(msg, /permission denied/);
+    }
+  });
+}
+
+test('anon NO puede hacer select * en assets ni leer stock_items.notes', opciones, async () => {
+  await como(db, 'anon', null, async () => {
+    assert.match(await debeFallar(db.query('select * from public.assets')), /permission denied/);
+    assert.match(await debeFallar(db.query('select notes from public.stock_items')), /permission denied/);
+  });
+});
+
+test('anon sí lee assets(id, product_id, status) y el resto del catálogo', opciones, async () => {
+  await como(db, 'anon', null, async () => {
+    const a = await db.query('select id, product_id, status from public.assets');
+    assert.equal(a.rows.length, 100);
+    for (const t of ['categories', 'products', 'product_images', 'kits', 'kit_items']) {
+      await db.query(`select * from public.${t} limit 1`);
+    }
+    await db.query('select id, product_id, name, quantity from public.stock_items limit 1');
+  });
+});
+
+test('anon no puede escribir en el catálogo', opciones, async () => {
+  await como(db, 'anon', null, async () => {
+    assert.match(await debeFallar(db.query(`update public.assets set status = 'baja'`)), /permission denied/);
+    assert.match(await debeFallar(db.query(`delete from public.products`)), /permission denied/);
+  });
+});
+
+test('se mantienen las 7 políticas «lectura publica» del profesor', opciones, async () => {
+  const r = await db.query(`select count(*)::int n from pg_policies
+                             where schemaname = 'public' and policyname = 'lectura publica'`);
+  assert.equal(r.rows[0].n, 7);
+});
