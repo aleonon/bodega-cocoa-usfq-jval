@@ -13,7 +13,8 @@
 --   1. Quita TODO privilegio de anon y authenticated sobre las 7 tablas y las
 --      2 vistas del catálogo (solo esas: no toca las tablas de 03_cuentas).
 --   2. Concede SELECT explícito:
---        - categories, products, product_images, kits, kit_items: todas las columnas.
+--        - categories, products, product_images, kit_items: todas las columnas.
+--        - kits: todas MENOS `discount_pct` y `legacy_carts_count`.
 --        - stock_items: todas MENOS `notes` (notas internas; decisión del 30 nov).
 --        - assets: SOLO id, product_id y status.
 --   3. Vuelve a conceder SELECT sobre v_catalogo y v_kits.
@@ -35,8 +36,14 @@ from anon, authenticated;
 -- 2. Lectura completa de las tablas sin datos sensibles.
 grant select on table
   public.categories, public.products, public.product_images,
-  public.kits, public.kit_items
+  public.kit_items
 to anon, authenticated;
+
+-- Kits: todo menos discount_pct (dato comercial) y legacy_carts_count
+-- (histórico interno). v_kits no usa ninguna de las dos.
+grant select (id, legacy_id, legacy_web_id, name, slug, description, total_count,
+              available_count, image_path, image_url, published_on_web, created_at)
+  on table public.kits to anon, authenticated;
 
 -- Lotes por cantidad: todo menos las notas internas.
 grant select (id, legacy_id, product_id, name, quantity, published_on_web, created_at)
