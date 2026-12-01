@@ -1,0 +1,10 @@
+.encabezado { display: flex; flex-direction: column; gap: var(--space-4); max-width: var(--reading-max); }
+.titulo {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+}
+.proximamente { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+.descripcion { color: var(--color-muted); }
+.acciones { margin-top: var(--space-5); }

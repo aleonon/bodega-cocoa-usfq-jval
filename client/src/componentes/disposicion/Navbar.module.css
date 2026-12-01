@@ -1,0 +1,82 @@
+.cabecera {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  padding-block: var(--space-3);
+}
+
+.barra {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-height: var(--nav-height);
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--control-min-height);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  color: var(--color-black);
+  text-decoration: none;
+}
+.punto { color: var(--color-red); }
+
+.botonMenu {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width-strong) solid var(--color-coal);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-coal);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+
+/* Móvil: el menú se despliega dentro de la cápsula, en superficie opaca */
+.lista {
+  display: none;
+  flex-basis: 100%;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin: 0;
+  padding: var(--space-2) 0;
+  list-style: none;
+}
+.lista[data-abierto='true'] { display: flex; }
+
+.enlace {
+  display: flex;
+  align-items: center;
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
+  color: var(--color-coal);
+  font-weight: var(--weight-semibold);
+  text-decoration: none;
+}
+.enlace:hover { background: var(--color-soft); }
+.enlace[aria-current='page'] { background: var(--color-coal); color: var(--color-white); }
+
+/* Escritorio (48em = --breakpoint-md) */
+@media (min-width: 48em) {
+  .botonMenu { display: none; }
+  .lista,
+  .lista[data-abierto='false'] {
+    display: flex;
+    flex-basis: auto;
+    flex-direction: row;
+    padding: 0;
+  }
+}
+
+/* Con el menú abierto la cápsula pasa a panel */
+.barra:has(.lista[data-abierto='true']) { border-radius: var(--radius-panel); }
