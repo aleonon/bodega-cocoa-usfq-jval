@@ -17,7 +17,7 @@ La revisión sigue la guía «Del PRD generado al PRD revisado»: identificar hu
 | --- | --- | --- | --- | --- | --- | --- |
 | R-01 | §4.3 reglas 21–24 / §7 S01 | «La solicitud pendiente **no consume definitivamente** inventario; la disponibilidad se revalida al aprobar» | Supuesto incompatible con decisión del equipo | Alta | Equipo | Se cambió a **retención temporal de unidades desde envío** hasta decisión, cancelación o vencimiento al inicio; las retenciones incompatibles no pueden coexistir. §4.3 y §7 S01/S26. Pendiente de ratificación del cliente. |
 | R-02 | §3 función 6 / §4.3 regla 12 | «agregar varios artículos y/o espacios a una solicitud, revisar cantidades y fechas» | Regla ambigua / ausencia de ventana temporal | Alta | Equipo | Una misma fecha y hora de inicio y fin para **todos los artículos del carrito**. §3 función 6, §4.3 regla 12 y §7 S25. Pendiente de confirmación del cliente. |
-| R-03 | §4.3 regla 24 / §7 S02 | «Aprobar o rechazar la solicitud completa; si falta algo, solicitar nueva selección antes de aprobar» | Supuesto incompatible con decisión del equipo / caso borde | Alta | Equipo | Se permite **aprobación parcial por unidad**, correo con desglose, retención solo de aprobados y liberación de rechazados. §4.3 reglas 23–24, §7 S02/S27. Se mantiene pendiente el consentimiento a modificaciones. |
+| R-03 | §4.3 regla 24 / §7 S02 | «Aprobar o rechazar la solicitud completa; si falta algo, solicitar nueva selección antes de aprobar» | Supuesto incompatible con decisión del equipo / caso borde | Alta | Equipo | Se permite **aprobación parcial por unidad**, correo con desglose, retención solo de aprobados y liberación de rechazados. §4.3 reglas 23–24, §7 S02/S27. Se mantiene pendiente el consentimiento a modificaciones. **Revertida el 30 nov 2026 (E30-01):** se vuelve a la aprobación todo o nada; ver PRD v1.2 §6. |
 | R-04 | §4.4 regla 28 / §7 S14 | «la lista deberá reflejar los ítems efectivamente entregados, incluso ante una entrega incompleta» | Estado y validación incompletos | Alta | Equipo | Checklist por **unidad**, estado entregada/faltante, motivo y responsable, sin exigir devolución de lo nunca entregado. §4.4 regla 29, §7 S14. Falta confirmar evidencia adicional. |
 | R-05 | §4.3 regla 15 / §7 S05 | «el último turno válido queda pendiente de confirmación» | Regla sin cifra / incompatibilidad horaria | Alta | Equipo | Supuesto operativo: turnos de 30 min desde 08:30, **último inicio 17:00**; **17:20** cierre administrativo. §4.3 regla 15, §7 S05. No se presume hora máxima de devoluciones; cliente debe ratificar. |
 | R-06 | §4.4 regla 32 / §7 S07-S08 | «Vencida / con devolución atrasada» | Estados confundidos / falta de transición | Media | IA (análisis adversarial) | Se diferencia **solicitud pendiente vencida al inicio** (automática: cierra/libera) de **devolución atrasada** (indicador de equipos entregados que siguen ocupados). §4.3 regla 26, §4.4 regla 33 y §7 S07–S08. Se requiere validación del cliente. |
@@ -30,7 +30,7 @@ La revisión sigue la guía «Del PRD generado al PRD revisado»: identificar hu
 | --- | --- | --- |
 | E23-01 | Retener inventario mientras una solicitud está pendiente | R-01 |
 | E23-02 | Una misma fecha y horario para el carrito completo | R-02 |
-| E23-03 | Permitir aprobación parcial | R-03 |
+| E23-03 | Permitir aprobación parcial. **Revertida el 30 nov 2026 (E30-01)** | R-03 |
 | E23-04 | Checklist por unidad y faltantes | R-04 |
 | E23-05 | Último turno 17:00 / cierre 17:20 | R-05 |
 | E23-06 | Vencimiento al inicio de solicitudes todavía pendientes | R-06 |
@@ -40,7 +40,7 @@ La revisión sigue la guía «Del PRD generado al PRD revisado»: identificar hu
 ## Riesgos que permanecen abiertos
 
 - **Bloqueos prolongados:** la retención se mantiene hasta aprobación/rechazo/cancelación/inicio. Para reservas con inicio muy lejano, el inventario podría estar apartado demasiado tiempo. Confirmar un SLA o plazo máximo de revisión (PRD S26).
-- **Aceptación de reservas parciales:** decidir si el solicitante debe aceptar cambios en cantidades o sustituciones (PRD S27).
+- **Aceptación de reservas parciales:** decidir si el solicitante debe aceptar cambios en cantidades o sustituciones (PRD S27). *Cerrado el 30 nov 2026: con E30-01 no hay aprobación parcial.*
 - **Horarios:** validar si 17:00 es el último retiro y cuál es la última devolución admisible (PRD S05).
 - **Reservas aprobadas no retiradas:** no se vencen automáticamente; necesitan política de liberación administrativa (PRD S07).
 - **Entregas parciales:** confirmar si hacen falta firmas, fotos o soporte del estudiante en el checklist (PRD S14).
@@ -53,7 +53,7 @@ La revisión sigue la guía «Del PRD generado al PRD revisado»: identificar hu
 
 ### 2. R-03 — Aprobaciones parciales · Equipo
 
-**Qué decía:** la solicitud debía aprobarse o rechazarse completa. **Por qué era un problema:** no contemplaba que el administrador tuviera que negar solo una cámara y entregar las demás. **Cómo quedó:** puede aprobar por unidad, mostrar el desglose y liberar únicamente lo rechazado; falta confirmar la aceptación de modificaciones.
+**Qué decía:** la solicitud debía aprobarse o rechazarse completa. **Por qué era un problema:** no contemplaba que el administrador tuviera que negar solo una cámara y entregar las demás. **Cómo quedó:** puede aprobar por unidad, mostrar el desglose y liberar únicamente lo rechazado; falta confirmar la aceptación de modificaciones. **Revertida el 30 nov 2026 (E30-01):** la solicitud vuelve a aprobarse o rechazarse completa; si falta algo, el administrador rechaza con motivo y el estudiante envía otra.
 
 ### 3. R-06 — Solicitudes sin respuesta · IA (análisis adversarial)
 
@@ -65,7 +65,7 @@ La revisión sigue la guía «Del PRD generado al PRD revisado»: identificar hu
 - La aprobación manual sigue siendo obligatoria, incluso si los recursos están temporalmente apartados.
 - «Vencida» se aplica a solicitudes **pendientes** al llegar la hora inicial, no a reservas aprobadas.
 - «Devolución atrasada» no libera inventario por sí sola.
-- La aprobación parcial obliga a que el checklist y la devolución comprendan **solo las unidades efectivamente aprobadas y entregadas**.
+- La aprobación parcial obliga a que el checklist y la devolución comprendan **solo las unidades efectivamente aprobadas y entregadas**. *(La aprobación parcial quedó revertida el 30 nov 2026 por E30-01; el checklist por unidad de E23-04 sigue vigente.)*
 - Los ocho ajustes son decisiones **provisionales del equipo**; todavía pueden cambiar después de la ratificación del cliente.
 
 ## Uso de IA

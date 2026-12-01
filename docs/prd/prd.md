@@ -1,10 +1,11 @@
 # PRD — Bodega COCOA
 
 > **Proyecto final · Desarrollo Web 3 · Universidad San Francisco de Quito**  
-> **Versión:** 1.1 · 23 de noviembre de 2026  
+> **Versión:** 1.2 · 30 de noviembre de 2026 (v1.1: 23 de noviembre de 2026)  
 > **Equipo:** Juanes Vargas y Ailyn León  
 > **Cliente:** Bodega COCOA, USFQ  
-> **Estado:** revisado con ocho decisiones provisionales del equipo (23 nov); pendiente de ratificación del cliente en §7  
+> **Estado:** revisado con ocho decisiones provisionales del equipo (23 nov) y seis decisiones del equipo del 30 nov (E30-01 a E30-06, §6); pendiente de ratificación del cliente en §7 y en [`docs/preguntas-abiertas.md`](../preguntas-abiertas.md)  
+> **Nota de vigencia (v1.2):** el texto de v1.1 se conserva sin reescribir. Donde contradiga las decisiones del 30 nov, **prevalecen estas**: (a) **E30-01** revierte la aprobación parcial (E23-03); toda solicitud se aprueba o rechaza completa y el administrador no modifica su contenido. Quedan superados en lo relativo a aprobación parcial o edición por el administrador: §2 (fila Administrador), §3 funciones 8–9 e introducción, §4.3 reglas 21 y 23–25, §4.4 regla 33, §7 S02, S11, S17 y S27, y §9 criterios 4, 5 y 8 y restricciones. (b) **E30-04 y E30-05** sustituyen provisionalmente el inicio con Microsoft (D04) por el acceso con código al correo institucional, y fijan el stack Supabase + React/Vite; afectan §2, §3 función 1, §4.1 regla 2, la épica E1 del §8 y §9. (c) Para el hito del 2 de diciembre, la sección [Alcance del avance 3](#alcance-del-avance-3-2-de-diciembre) y [`docs/specs/01-recorrido-2-dic.md`](../specs/01-recorrido-2-dic.md) sustituyen la priorización de §3 (introducción), E23-08, S28 y §9 (restricciones). La spec también precisa dos supuestos: los componentes de un kit se retienen **al enviar** (CA-3.8, en lugar de «al aprobar» de S13), y el aviso del carrito vencido se muestra al abrirlo (CA-3.2; el aviso previo de la regla 13 queda diferido). Con esa spec, las historias y criterios anunciados al final del §8 ya existen. (d) **E30-03:** el lema pasa a «Menos fricción. Más creación.»; donde §1 dice *Less friction. More creation.*, vale la versión en español.  
 > **Fuentes:** brief del equipo del 11 de noviembre de 2026; notas de la visita del cliente incluidas en las páginas 3–5 de `Entrevista.pdf`; aclaraciones posteriores del equipo del 22 de noviembre de 2026. El material visual de `MOODBOARD WEB 3.pdf` guía el brand board y `DESIGN.md`, no las reglas del negocio.
 
 ## 1. Problema y objetivo
@@ -60,6 +61,7 @@ Las siguientes funcionalidades conforman el **alcance objetivo del proyecto fina
 
 1. Solo pueden solicitar recursos las cuentas de estudiantes y profesores de COCOA que hayan sido habilitadas por un administrador.
 2. El inicio de sesión se hará con Microsoft institucional. La integración propuesta es Supabase Auth con el proveedor Microsoft; la elección tecnológica final deberá verificarse técnicamente.
+   *Nota v1.2 (E30-04):* mientras TI de USFQ no autorice registrar la app con Microsoft, el acceso se hace con un **código de un solo uso enviado al correo institucional** (`@estud.usfq.edu.ec` o `@usfq.edu.ec`), seguido de la aprobación del administrador. Es un **sustituto provisional** de lo pedido por el cliente (D04) y requiere su ratificación.
 3. El administrador controla las altas, habilitaciones, restricciones y deshabilitaciones de cuentas. No habrá registro público con acceso automático al catálogo reservable.
 4. Cada usuario solo podrá consultar y modificar sus propias solicitudes mediante las acciones que se le permitan; únicamente los administradores accederán a datos globales e inventario editable.
 5. Los bloqueos de usuarios tendrán una fecha o duración establecida por el administrador. Mientras esté vigente el bloqueo no podrán generarse nuevas solicitudes. La política exacta de multas sigue abierta (§7).
@@ -122,6 +124,38 @@ Las siguientes funcionalidades conforman el **alcance objetivo del proyecto fina
 
 El **registro de bloqueos y de incidencias** sí pertenece al alcance objetivo; lo que se pospone es el cálculo automático de multas o reputación. Para el hito del **2 de diciembre**, los reportes avanzados y las exportaciones administrativas Excel/PDF quedan después del flujo operativo esencial; son requisitos del objetivo final, no funcionalidades descartadas.
 
+## Alcance del avance 3 (2 de diciembre)
+
+> Añadido en v1.2. La fuente de verdad del avance es [`docs/specs/01-recorrido-2-dic.md`](../specs/01-recorrido-2-dic.md) (31 criterios de aceptación, CA-1.1 a CA-5.3); esta sección solo la resume. Sustituye, **para el hito del 2 de diciembre**, la priorización de §3 (introducción), §9 (restricciones) y E23-08: la entrega, la devolución, los avisos por correo y la aprobación parcial ya no forman parte de esa demo. Se evalúa con [`docs/AUDITORIA-avance-3.md`](../AUDITORIA-avance-3.md).
+
+**Recorrido que podrá probar el cliente**, de punta a punta, sobre el catálogo demo del profesor (30 productos), en una URL pública (Render, Static Site):
+
+Las épicas citadas aquí son las de la spec 01 («spec E1»…), no las del §8.
+
+1. Explora el catálogo sin cuenta: categorías, búsqueda y ficha del equipo (spec E2).
+2. Se registra con su correo USFQ y lo verifica con un código de un solo uso (spec E1; E30-04).
+3. Su cuenta queda «pendiente» y el administrador la aprueba (spec E1).
+4. Arma un carrito, elige una ventana común de fechas y envía la solicitud, que retiene las unidades (spec E3).
+5. El administrador aprueba o rechaza la solicitud **completa** (spec E4; E30-01).
+
+Además, la seguridad y la calidad de la URL pública: sin claves ni costos o series en el navegador, sin errores 404 al recargar, operable a 1280 y 390 px (spec E5).
+
+**Lo que NO entra el 2 de diciembre** (las siete primeras filas reproducen el no-alcance de la spec 01)
+
+| Fuera | Motivo |
+| --- | --- |
+| Espacios y estaciones (Laboratorio MS-204, Editoras 01–15) | El profesor pregunta al cliente si las salas entran al catálogo; el demo no los incluye (E30-06) |
+| Checklist de entrega y devolución; estados `en_prestamo` y `devuelta` | No cabe en dos días; el recorrido llega hasta la decisión del administrador |
+| Correos reales de aviso y recordatorios T−30 | Depende de un SMTP propio; los avisos quedan en la tabla `email_outbox` |
+| Subida de fotos por el administrador (1–3 imágenes) | Se usan las fotos del profesor; E30-02 queda para el avance final |
+| Inicio de sesión con Microsoft | Requiere autorización de TI de USFQ; se usa el código al correo institucional (E30-04) |
+| Animaciones, efectos nuevos y cambios al brand board | Se pulen después; `DESIGN.md` manda |
+| Cancelación por el estudiante y reportes | El equipo no los priorizó para el recorrido (spec 01) |
+| Aprobación parcial y edición de solicitudes por el administrador | Revertida por E30-01: la decisión es todo o nada |
+| Otros puntos del MVP que la spec 01 no menciona: propósito obligatorio y términos (regla 20, D10), bloqueos de usuarios y «Mis reservas» | La spec 01 no los incluye en ningún criterio; quedan diferidos hasta una spec posterior. Las reglas de horario de §4.3 sí aplican al elegir fechas (CA-3.3) |
+
+Lo diferido sigue en el alcance objetivo del proyecto final salvo la aprobación parcial, que queda revertida. Las dudas que condicionan el alcance están en [`docs/preguntas-abiertas.md`](../preguntas-abiertas.md).
+
 ## 6. Decisiones del cliente y aclaraciones posteriores
 
 > **Jerarquía de evidencia:** las notas directas de la visita prevalecen sobre los resúmenes automáticos; las aclaraciones posteriores del equipo prevalecen para el diseño del proyecto, aunque conviene ratificarlas con el cliente si implican una regla nueva. Esta tabla distingue ambas fuentes.
@@ -154,12 +188,25 @@ El **registro de bloqueos y de incidencias** sí pertenece al alcance objetivo; 
 | --- | --- | --- | --- | --- |
 | E23-01 | 23 nov 2026 | Equipo, auditoría R01 | Retener temporalmente los recursos desde el envío hasta decisión, cancelación o vencimiento al inicio | Sí: política y tiempo máximo de retención |
 | E23-02 | 23 nov 2026 | Equipo, auditoría R02 | Un inicio y una devolución comunes para todo el carrito | Sí: casos con recursos y duraciones diferentes |
-| E23-03 | 23 nov 2026 | Equipo, auditoría R03 | Aprobación parcial por unidad y liberación de unidades rechazadas | Sí: notificación y consentimiento ante modificaciones |
+| E23-03 | 23 nov 2026 | Equipo, auditoría R03 | Aprobación parcial por unidad y liberación de unidades rechazadas. **Revertida el 30 nov 2026 (E30-01)** | Sí: notificación y consentimiento ante modificaciones |
 | E23-04 | 23 nov 2026 | Equipo, auditoría R04 | Checklist por unidad con motivo de faltantes | Sí: evidencia adicional y tratamiento de faltantes |
 | E23-05 | 23 nov 2026 | Equipo, auditoría R05 | Último turno seleccionable a las 17:00; cierre administrativo 17:20 | Sí: confirmación expresa de horarios |
 | E23-06 | 23 nov 2026 | Equipo, auditoría R06 | Solicitud todavía pendiente vence al llegar su hora de inicio | Sí: excepciones y solicitudes inmediatas |
 | E23-07 | 23 nov 2026 | Equipo, auditoría R07 | Ante aprobación posterior a T−30, confirmación inmediata sin recordatorio de inicio retroactivo | Sí: comportamiento esperado |
-| E23-08 | 23 nov 2026 | Equipo, auditoría R08 | Demostración 2 dic: flujo operativo esencial; reportes avanzados después | Sí: prioridades reales del hito |
+| E23-08 | 23 nov 2026 | Equipo, auditoría R08 | Demostración 2 dic: flujo operativo esencial; reportes avanzados después. **Sustituida para el hito el 30 nov 2026 por el Alcance del avance 3 (spec 01)** | Sí: prioridades reales del hito |
+
+### Decisiones del equipo (30 nov 2026; no atribuidas al cliente)
+
+Fuente: `docs/contexto-proyecto.md` §4. Prevalecen sobre el texto de v1.1 donde lo contradigan (ver nota de vigencia en la cabecera).
+
+| ID | Decisión | Origen | ¿Requiere ratificación del cliente? |
+| --- | --- | --- | --- |
+| E30-01 | Aprobación **todo o nada** por solicitud. Se revierte E23-03. Si un artículo no puede entregarse, el administrador rechaza con motivo y el estudiante envía otra solicitud. El administrador no modifica el contenido de una solicitud | Equipo; coincide con lo que el cliente dijo según el docente | Sí: confirmar que coincide con lo que dijo |
+| E30-02 | El administrador puede subir de **1 a 3** imágenes por recurso. El 3 es capacidad de la interfaz (parámetro `MAX_IMAGENES_RECURSO`), no requisito del cliente | Equipo | Sí. *Diferido: el 2 de diciembre el administrador no sube fotos; se usan las del profesor* |
+| E30-03 | Todo en español, incluida la marca | Equipo | No |
+| E30-04 | Acceso con **correo institucional**: `@estud.usfq.edu.ec` (estudiantes) y `@usfq.edu.ec` (docentes y personal). Registro → verificación del correo (código de un solo uso de Supabase Auth) → **aprobación del administrador** → cuenta habilitada → puede reservar | Equipo | Sí: sustituye el inicio con Microsoft (D04) |
+| E30-05 | Stack: **Supabase (Postgres + Auth + Storage) + React/Vite**, sobre el catálogo entregado por el profesor. Sin servidor propio. *(Pendiente de confirmar con el profesor si se exige además un servidor Express)* | Equipo | No (decisión técnica) |
+| E30-06 | «Editora 01–15» son computadoras (estaciones) del **Laboratorio MS-204** | Equipo | Sí. *Diferido: fuera del alcance del 2 de diciembre* |
 
 **Contradicciones del primer avance aún relevantes:** los resúmenes discrepan sobre costo mensual (USD 150 frente a USD 1,50), naturaleza de la entrega de diciembre y algunos horarios. Ninguno de estos valores contradictorios se usará como decisión de arquitectura o presupuesto sin confirmación.
 
@@ -233,6 +280,8 @@ Las historias de usuario, criterios de aceptación detallados y tareas por épic
 - **Primera entrega funcional comunicada en clase:** **2 de diciembre de 2026**. Alcance de demostración priorizado provisionalmente por el equipo: acceso, catálogo, carrito, solicitud, bloqueo, aprobación parcial, notificación, checklist y actualización de inventario; reportes avanzados después. La fecha exacta de la presentación final deberá verificarse con el profesor.
 - **Equipo:** dos integrantes, Juanes Vargas y Ailyn León.
 - **Tecnología:** sin stack obligatorio. Se evaluará una arquitectura con frontend adaptable, backend con validación en servidor, base de datos relacional o equivalente con garantías transaccionales, autenticación Microsoft y un mecanismo confiable de trabajos programados para correos. **Supabase es una opción planteada en las notas, no una obligación tecnológica confirmada.**
+  - **Stack real (v1.2, E30-05):** cliente **React + Vite + TypeScript** y **Supabase** (Postgres, Auth y Storage), **sin servidor propio**; la validación del lado del servidor vive en la base (RLS, restricciones y funciones RPC). Se construye **sobre el catálogo entregado por el profesor** (`products`, `assets`, `stock_items`, `kits`…), sin reimportarlo ni rediseñarlo; las tablas propias se agregan encima. Pendiente de confirmar con el profesor si se exige además un servidor Express.
+  - **Acceso (v1.2, E30-04):** el acceso por **código al correo institucional** sustituye **provisionalmente** el inicio con Microsoft pedido por el cliente (D04), hasta que TI de USFQ autorice registrar la aplicación.
 - **Seguridad:** configuración de secretos fuera del repositorio, cifrado en tránsito, permisos basados en roles y políticas de acceso a datos, validación del lado del servidor, auditoría de acciones sensibles y protección contra dobles aprobaciones.
 - **Datos:** mantener el catálogo existente, pero el formato de importación y la disponibilidad de fotografías, identificadores y unidades aún deben confirmarse.
 - **Diseño:** identidad COCOA/USFQ según el moodboard del equipo: blanco `#FFFFFF`, negro `#000000`, carbón `#1E1E1E` y rojo `#D81C22`; lenguaje editorial con Archivo Black, University Roman e Inter, y Liquid Glass aplicado de forma selectiva a controles flotantes. Los tokens, componentes, contrastes y ejemplos quedarán definidos en el brand board y `DESIGN.md`.
