@@ -5,11 +5,9 @@ import { PaginaProvisional } from './paginas/PaginaProvisional';
 import { PantallaError } from './paginas/PantallaError';
 
 // Pantallas provisionales: se reemplazan una por una en los siguientes prompts.
+// El catálogo y sus fichas ya son pantallas reales (abajo).
 export const PANTALLAS = [
   { ruta: '/', titulo: 'Bodega COCOA', descripcion: 'Reserva equipos audiovisuales de COCOA. Menos fricción. Más creación.' },
-  { ruta: '/catalogo', titulo: 'Catálogo' },
-  { ruta: '/catalogo/:slug', titulo: 'Ficha del equipo' },
-  { ruta: '/kits/:slug', titulo: 'Ficha del kit' },
   { ruta: '/entrar', titulo: 'Entrar' },
   { ruta: '/mi-cuenta', titulo: 'Mi cuenta' },
   { ruta: '/carrito', titulo: 'Carrito' },
@@ -27,6 +25,11 @@ export const rutas: RouteObject[] = [
         path: p.ruta,
         element: <PaginaProvisional titulo={p.titulo} descripcion={'descripcion' in p ? p.descripcion : undefined} />,
       })),
+      // Carga diferida: estas pantallas usan Supabase. Si falta la configuración,
+      // el error cae en PantallaError (en español) en vez de dejar la app en blanco.
+      { path: '/catalogo', lazy: async () => ({ Component: (await import('./paginas/Catalogo')).Catalogo }) },
+      { path: '/catalogo/:slug', lazy: async () => ({ Component: (await import('./paginas/FichaProducto')).FichaProducto }) },
+      { path: '/kits/:slug', lazy: async () => ({ Component: (await import('./paginas/FichaKit')).FichaKit }) },
       { path: '*', element: <NoEncontrada /> },
     ],
   },

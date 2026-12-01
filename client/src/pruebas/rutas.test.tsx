@@ -47,8 +47,8 @@ describe('rutas', () => {
   });
 
   it('el enlace de la página actual queda marcado con aria-current', async () => {
-    renderizar('/catalogo');
-    const enlace = await screen.findByRole('link', { name: 'Catálogo' });
+    renderizar('/carrito');
+    const enlace = await screen.findByRole('link', { name: 'Carrito' });
     expect(enlace).toHaveAttribute('aria-current', 'page');
   });
 });
