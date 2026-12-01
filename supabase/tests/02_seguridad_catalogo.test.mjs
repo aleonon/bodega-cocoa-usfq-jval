@@ -74,3 +74,19 @@ test('se mantienen las 7 políticas «lectura publica» del profesor', opciones,
                              where schemaname = 'public' and policyname = 'lectura publica'`);
   assert.equal(r.rows[0].n, 7);
 });
+
+test('orden real: catálogo → 02 → 03 → 02 otra vez no borra los permisos del 03', opciones, async () => {
+  await db.exec(leer('supabase/sql/03_cuentas.sql'));
+  await db.exec(leer('supabase/sql/02_seguridad_catalogo.sql'));
+  const r = await db.query(`select privilege_type from information_schema.role_table_grants
+                             where grantee = 'authenticated' and table_schema = 'public'
+                               and table_name = 'profiles'`);
+  assert.deepEqual(r.rows.map((x) => x.privilege_type), ['SELECT']);
+  const c = await db.query(`select count(*)::int n from information_schema.column_privileges
+                             where grantee = 'authenticated' and table_name = 'profiles'
+                               and privilege_type = 'UPDATE'`);
+  assert.equal(c.rows[0].n, 2); // full_name y career
+  await como(db, 'anon', null, async () => {
+    assert.match(await debeFallar(db.query('select cost_price from public.assets')), /permission denied/);
+  });
+});
