@@ -1,0 +1,57 @@
+.pagina { display: flex; flex-direction: column; gap: var(--space-7); }
+.cabecera { display: flex; flex-direction: column; gap: var(--space-5); }
+.titulo {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  color: var(--color-black);
+}
+.subtitulo { font-family: var(--font-body); font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-black); }
+.bajada { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+
+.buscador { display: flex; flex-direction: column; gap: var(--space-2); max-width: var(--search-max); }
+.etiqueta { font-weight: var(--weight-semibold); }
+.campo { display: flex; gap: var(--space-2); }
+.entrada {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-5);
+  border: var(--border-width-strong) solid var(--color-coal);
+  border-radius: var(--radius-pill);
+  font: inherit;
+  color: var(--color-coal);
+  background: var(--color-white);
+}
+.entrada::placeholder { color: var(--color-muted); }
+.resultado { color: var(--color-muted); font-size: var(--text-sm); }
+
+.seccion { display: flex; flex-direction: column; gap: var(--space-5); }
+
+/* Fichas */
+.migas { font-size: var(--text-sm); }
+.migas a { color: var(--color-coal); }
+.ficha {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--ficha-photo-min)), 1fr));
+  gap: var(--space-7);
+  align-items: start;
+}
+.galeria { display: flex; flex-direction: column; gap: var(--space-3); }
+.miniaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
+.info { display: flex; flex-direction: column; gap: var(--space-5); }
+.descripcion { white-space: pre-line; max-width: var(--reading-max); }
+.datos { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-5); margin: 0; }
+.datos dt { color: var(--color-muted); font-size: var(--text-sm); }
+.datos dd { margin: 0; font-weight: var(--weight-semibold); }
+.componentes { margin: 0; padding: 0; list-style: none; border-top: var(--border-width) solid var(--color-line); }
+.componentes li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding-block: var(--space-3);
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+.cantidad { font-weight: var(--weight-bold); white-space: nowrap; }
+.accionesFicha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

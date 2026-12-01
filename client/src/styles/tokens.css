@@ -101,6 +101,12 @@
   --skeleton-height: 16px;
   --skeleton-last-width: 60%;
 
+  /* Catálogo */
+  --card-min-width: 240px;
+  --photo-ratio: 4 / 3;
+  --search-max: 560px;
+  --ficha-photo-min: 280px;
+
   /* Texto sobre vidrio: solo carbón o negro (DESIGN.md §5, contexto §8) */
   --glass-text: var(--color-coal);
 
