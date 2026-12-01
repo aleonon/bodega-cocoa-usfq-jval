@@ -1,0 +1,9 @@
+.esqueleto { display: flex; flex-direction: column; gap: var(--space-3); }
+.linea {
+  height: var(--skeleton-height);
+  border-radius: var(--radius-pill);
+  background: var(--color-soft);
+  animation: pulso var(--motion-pulse) ease-in-out infinite;
+}
+.linea:last-child { width: 60%; }
+@keyframes pulso { 50% { background: var(--color-line); } }

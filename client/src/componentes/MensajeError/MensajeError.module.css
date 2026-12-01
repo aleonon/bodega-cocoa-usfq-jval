@@ -1,0 +1,12 @@
+.mensaje {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-5);
+  color: var(--color-error);
+  background: var(--color-error-bg);
+  border-radius: var(--radius-card);
+}
+.texto { flex: 1 1 auto; display: flex; gap: var(--space-2); align-items: flex-start; font-weight: var(--weight-medium); }
+.icono { width: var(--icon-size); height: var(--icon-size); flex: none; margin-top: var(--space-1); }
