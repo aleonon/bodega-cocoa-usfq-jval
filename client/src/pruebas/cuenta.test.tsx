@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.mocked(cuenta.escucharSesion).mockImplementation((cb) => { avisarSesion = cb; return () => {}; });
   vi.mocked(cuenta.obtenerMiPerfil).mockImplementation(async () => perfilActual);
   vi.mocked(cuenta.enviarCodigo).mockResolvedValue(undefined);
-  vi.mocked(cuenta.salir).mockResolvedValue(undefined);
+  vi.mocked(cuenta.salir).mockResolvedValue(true);
   // verifyOtp con éxito: Supabase avisa la nueva sesión por onAuthStateChange.
   vi.mocked(cuenta.verificarCodigo).mockImplementation(async () => { act(() => avisarSesion(USUARIO)); return USUARIO; });
   vi.mocked(carrito.agregarAlCarrito).mockClear();
@@ -133,7 +133,12 @@ describe('CA-1.3 · código incorrecto o vencido', () => {
     expect(alerta).toHaveTextContent('El código no es correcto o ya venció. Revísalo o pide uno nuevo.');
     expect(alerta).not.toHaveTextContent(/existe|registrad/i);
 
-    for (let s = 0; s < 61; s++) act(() => vi.advanceTimersByTime(1000)); // un temporizador por segundo
+    // Un temporizador por segundo. A los 59 s sigue bloqueado; a los 60 s se habilita.
+    for (let s = 0; s < 58; s++) act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole('button', { name: /Enviar otro código en \d+ s/ })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole('button', { name: 'Enviar otro código en 1 s' })).toBeDisabled();
+    act(() => vi.advanceTimersByTime(1000));
     await usuario.click(await screen.findByRole('button', { name: 'Enviar otro código' }));
     expect(cuenta.enviarCodigo).toHaveBeenCalledTimes(2);
 
@@ -218,8 +223,30 @@ describe('CA-1.4 · «Agregar a mi solicitud» según la sesión', () => {
     expect(carrito.agregarAlCarrito).not.toHaveBeenCalled();
     expect(screen.getByRole('heading', { level: 1, name: 'Catálogo' })).toBeInTheDocument(); // no bloquea la página
 
-    act(() => vi.advanceTimersByTime(8000));
-    expect(region).toBeEmptyDOMElement();
+    act(() => vi.advanceTimersByTime(7900));
+    expect(region).toHaveTextContent('Inicia sesión para agregar equipos a tu solicitud.'); // sigue a los 7,9 s
+    act(() => vi.advanceTimersByTime(100));
+    expect(region).toBeEmptyDOMElement(); // se cierra a los 8 s
+  });
+
+  it('el aviso no se cierra mientras el foco está en él (tiempo para pulsar «Iniciar sesión»)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const usuario = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    abrir('/catalogo');
+    await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: Tascam DR-40' }));
+    const region = document.querySelector('[data-avisos]') as HTMLElement;
+    act(() => within(region).getByRole('link', { name: 'Iniciar sesión' }).focus());
+    act(() => vi.advanceTimersByTime(20_000));
+    expect(region).toHaveTextContent('Inicia sesión para agregar equipos a tu solicitud.');
+  });
+
+  it('recorrido completo: aviso → «Iniciar sesión» → código → vuelve al catálogo filtrado', async () => {
+    const usuario = userEvent.setup();
+    const router = abrir('/catalogo?q=tascam');
+    await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: Tascam DR-40' }));
+    await usuario.click(within(document.querySelector('[data-avisos]') as HTMLElement).getByRole('link', { name: 'Iniciar sesión' }));
+    await entrarCon(usuario, perfil());
+    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe('/catalogo?q=tascam'));
   });
 
   it('tras entrar desde el aviso, regresa al equipo', async () => {
@@ -240,7 +267,7 @@ describe('CA-1.4 · «Agregar a mi solicitud» según la sesión', () => {
     conSesion(perfil({ estado: 'pendiente' }));
     const usuario = userEvent.setup();
     abrir('/catalogo');
-    await screen.findByRole('link', { name: 'Mi cuenta: Ana Pérez' });
+    await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' });
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: Tascam DR-40' }));
     expect(document.querySelector('[data-avisos]')).toHaveTextContent('Tu cuenta está en revisión; podrás solicitar cuando COCOA la habilite.');
     expect(carrito.agregarAlCarrito).not.toHaveBeenCalled();
@@ -250,7 +277,7 @@ describe('CA-1.4 · «Agregar a mi solicitud» según la sesión', () => {
     conSesion(perfil());
     const usuario = userEvent.setup();
     abrir('/catalogo');
-    await screen.findByRole('link', { name: 'Mi cuenta: Ana Pérez' });
+    await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' });
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: Tascam DR-40' }));
     expect(carrito.agregarAlCarrito).toHaveBeenCalledWith({ productoId: 2, cantidad: 1 });
     await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
@@ -294,16 +321,16 @@ describe('navbar y salir', () => {
     conSesion(perfil());
     const usuario = userEvent.setup();
     const router = abrir('/catalogo');
-    expect(await screen.findByRole('link', { name: 'Mi cuenta: Ana Pérez' })).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Entrar' })).toBeNull();
     await usuario.click(screen.getByRole('button', { name: 'Salir' }));
     expect(cuenta.salir).toHaveBeenCalled();
     expect(await screen.findByRole('link', { name: 'Entrar' })).toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /Mi cuenta/ })).toBeNull();
+    expect(screen.queryByRole('link', { name: /mi cuenta/ })).toBeNull();
     expect(router.state.location.pathname).toBe('/');
   });
 
-  it('el permiso no sale de la metadata ni del navegador: un perfil habilitado sin datos de la base no permite solicitar', async () => {
+  it('sin perfil devuelto por la base no se permite solicitar (el permiso no sale del navegador)', async () => {
     vi.mocked(cuenta.obtenerSesion).mockResolvedValue(USUARIO);
     perfilActual = null; // la base no devolvió perfil
     const usuario = userEvent.setup();
@@ -314,3 +341,25 @@ describe('navbar y salir', () => {
 });
 
 void catalogo;
+
+describe('salir cuando el servidor no responde', () => {
+  it('si solo se cerró en este equipo, lo avisa; si falla del todo, la sesión sigue', async () => {
+    conSesion(perfil());
+    vi.mocked(cuenta.salir).mockResolvedValueOnce(false);
+    const usuario = userEvent.setup();
+    abrir('/catalogo');
+    await usuario.click(await screen.findByRole('button', { name: 'Salir' }));
+    expect(await screen.findByRole('link', { name: 'Entrar' })).toBeInTheDocument();
+    expect(document.querySelector('[data-avisos]')).toHaveTextContent('Cerramos tu sesión en este equipo.');
+  });
+
+  it('si no se pudo cerrar, la persona sigue dentro y ve el error', async () => {
+    conSesion(perfil());
+    vi.mocked(cuenta.salir).mockRejectedValueOnce(new cuenta.ErrorCuenta('No pudimos cerrar tu sesión. Inténtalo de nuevo.'));
+    const usuario = userEvent.setup();
+    abrir('/catalogo');
+    await usuario.click(await screen.findByRole('button', { name: 'Salir' }));
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('No pudimos cerrar tu sesión.'));
+    expect(screen.getByRole('link', { name: 'Ana Pérez, mi cuenta' })).toBeInTheDocument();
+  });
+});

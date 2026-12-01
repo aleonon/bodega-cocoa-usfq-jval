@@ -51,6 +51,11 @@ describe('enviarCodigo (CA-1.1)', () => {
     await expect(api.enviarCodigo('a@usfq.edu.ec')).rejects.toThrow(api.MENSAJE_DOMINIO);
   });
 
+  it('un 403 con otro texto también se explica como correo no permitido', async () => {
+    auth.signInWithOtp.mockResolvedValue({ data: {}, error: new AuthApiError('Forbidden', 403, undefined) });
+    await expect(api.enviarCodigo('a@usfq.edu.ec')).rejects.toThrow(api.MENSAJE_DOMINIO);
+  });
+
   it('«Database error saving new user» se traduce a un mensaje claro en español', async () => {
     auth.signInWithOtp.mockResolvedValue({ data: {}, error: new AuthApiError('Database error saving new user', 500, 'unexpected_failure') });
     const error = (await api.enviarCodigo('a@usfq.edu.ec').catch((e: unknown) => e)) as Error;
@@ -80,6 +85,11 @@ describe('verificarCodigo (CA-1.2, CA-1.3)', () => {
     }
   });
 
+  it('demasiados intentos al verificar (429): mensaje propio', async () => {
+    auth.verifyOtp.mockResolvedValue({ data: { user: null, session: null }, error: new AuthApiError('rate', 429, 'over_request_rate_limit') });
+    await expect(api.verificarCodigo('a@usfq.edu.ec', '123456')).rejects.toThrow('Hiciste muchos intentos seguidos.');
+  });
+
   it('pide los 6 dígitos antes de llamar a Supabase', async () => {
     await expect(api.verificarCodigo('a@usfq.edu.ec', '12a4')).rejects.toThrow('Escribe los 6 dígitos del código.');
     expect(auth.verifyOtp).not.toHaveBeenCalled();
@@ -107,5 +117,18 @@ describe('perfil propio', () => {
     await expect(api.guardarNombreCarrera('u1', 'Ana', '  ')).rejects.toThrow('Escribe tu carrera o área.');
     await expect(api.guardarNombreCarrera('u1', 'A'.repeat(121), 'Cine')).rejects.toThrow('Usa como máximo 120 caracteres.');
     expect(llamadas).toHaveLength(0);
+  });
+});
+
+describe('salir', () => {
+  it('si el servidor falla, borra la sesión de este navegador (scope local) y devuelve false', async () => {
+    auth.signOut.mockResolvedValueOnce({ error: new AuthApiError('fallo', 500, undefined) }).mockResolvedValueOnce({ error: null });
+    expect(await api.salir()).toBe(false);
+    expect(auth.signOut).toHaveBeenNthCalledWith(2, { scope: 'local' });
+  });
+
+  it('si todo va bien devuelve true', async () => {
+    auth.signOut.mockResolvedValue({ error: null });
+    expect(await api.salir()).toBe(true);
   });
 });
