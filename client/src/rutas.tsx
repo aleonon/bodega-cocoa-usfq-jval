@@ -3,16 +3,19 @@ import { Disposicion } from './componentes/disposicion/Disposicion';
 import { NoEncontrada } from './paginas/NoEncontrada';
 import { PaginaProvisional } from './paginas/PaginaProvisional';
 import { PantallaError } from './paginas/PantallaError';
+import { RequiereSesion, SoloAdmin } from './componentes/disposicion/Guardas';
 
 // Pantallas provisionales: se reemplazan una por una en los siguientes prompts.
 // El catálogo y sus fichas ya son pantallas reales (abajo).
 export const PANTALLAS = [
   { ruta: '/', titulo: 'Bodega COCOA', descripcion: 'Reserva equipos audiovisuales de COCOA. Menos fricción. Más creación.' },
-  { ruta: '/entrar', titulo: 'Entrar' },
-  { ruta: '/mi-cuenta', titulo: 'Mi cuenta' },
+] as const;
+
+// Provisionales que piden sesión o rol. /carrito y /mis-solicitudes son de Ailyn:
+// aquí solo se envuelven con la guarda; su contenido lo reemplaza ella.
+export const PANTALLAS_CON_SESION = [
   { ruta: '/carrito', titulo: 'Carrito' },
   { ruta: '/mis-solicitudes', titulo: 'Mis solicitudes' },
-  { ruta: '/admin', titulo: 'Panel de administración' },
 ] as const;
 
 export const rutas: RouteObject[] = [
@@ -30,6 +33,19 @@ export const rutas: RouteObject[] = [
       { path: '/catalogo', lazy: async () => ({ Component: (await import('./paginas/Catalogo')).Catalogo }) },
       { path: '/catalogo/:slug', lazy: async () => ({ Component: (await import('./paginas/FichaProducto')).FichaProducto }) },
       { path: '/kits/:slug', lazy: async () => ({ Component: (await import('./paginas/FichaKit')).FichaKit }) },
+      ...PANTALLAS_CON_SESION.map((p) => ({
+        path: p.ruta,
+        element: <RequiereSesion><PaginaProvisional titulo={p.titulo} /></RequiereSesion>,
+      })),
+      { path: '/admin', element: <SoloAdmin><PaginaProvisional titulo="Panel de administración" /></SoloAdmin> },
+      { path: '/entrar', lazy: async () => ({ Component: (await import('./paginas/Entrar')).Entrar }) },
+      {
+        path: '/mi-cuenta',
+        lazy: async () => {
+          const { MiCuenta } = await import('./paginas/MiCuenta');
+          return { Component: () => <RequiereSesion><MiCuenta /></RequiereSesion> };
+        },
+      },
       { path: '*', element: <NoEncontrada /> },
     ],
   },
