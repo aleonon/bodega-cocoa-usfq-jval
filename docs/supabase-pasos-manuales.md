@@ -1,0 +1,134 @@
+# Supabase: pasos manuales del panel
+
+> Para quien configura el proyecto de Supabase (no hace falta ser experto). Última revisión: 30 nov 2026.
+> Las rutas se comprobaron en la documentación oficial de Supabase ese día. Lo que la documentación no confirma va marcado **«por confirmar»**: si en el panel lo ves distinto, anótalo aquí.
+> **Nunca** pegues claves (`service_role`, contraseñas SMTP) en el repositorio, en un chat ni en el código. El cliente solo usa la URL del proyecto y la clave pública (`anon`).
+
+## Orden de ejecución en el SQL Editor
+
+Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, en este orden:
+
+1. `catalogo_demo.sql` del profesor (está en `data-private/`, no en git).
+2. [`supabase/sql/02_seguridad_catalogo.sql`](../supabase/sql/02_seguridad_catalogo.sql): oculta costos, series y notas a la clave pública.
+3. [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql): cuentas, hook, triggers, RLS y funciones del administrador.
+4. Tu copia local `supabase/sql/03b_admins.local.sql` (ver el paso 5).
+
+Los tres scripts se pueden volver a ejecutar sin perder datos. **Ojo:** si vuelves a ejecutar el SQL del profesor, borra y recrea las tablas del catálogo; después vuelve a ejecutar el 02.
+
+## 1. Activar el hook «Before User Created»
+
+Este hook impide que se registren correos que no sean de la USFQ.
+
+1. Ejecuta antes `03_cuentas.sql`, que crea la función.
+2. Ve a **Authentication → Hooks** (enlace directo: `https://supabase.com/dashboard/project/_/auth/hooks`).
+3. Elige el hook **Before User Created** y el tipo **Postgres** (en el menú puede aparecer como «SQL»).
+4. Selecciona el esquema **public** y la función **hook_restrict_signup_by_email_domain**. *Por confirmar: la documentación no describe los nombres exactos de estos campos en el panel.*
+5. Guarda y deja el hook **activado**.
+
+Los permisos (GRANT a `supabase_auth_admin` y REVOKE a `anon`, `authenticated` y `public`) ya los pone el script. Este hook existe en el plan gratuito.
+
+## 2. Confirmación de correo activada
+
+1. Ve a **Authentication → Sign In / Providers → Email** (`https://supabase.com/dashboard/project/_/auth/providers`).
+2. Deja **encendido** el interruptor **Confirm email**. Si lo apagas, las cuentas quedan confirmadas sin verificar el correo y el flujo de COCOA pierde su primera barrera.
+
+## 3. Código de 6 dígitos con caducidad de 10 minutos
+
+En la misma pantalla del proveedor **Email**:
+
+1. **Email OTP expiration:** escribe **600** (segundos = 10 minutos). El valor por defecto es 1 hora.
+   ⚠️ Este ajuste también rige los enlaces de confirmación, recuperación e invitación.
+2. **Longitud del código:** la documentación dice que el código es de **6 dígitos**. *Por confirmar: si el panel muestra un campo «Email OTP length», déjalo en 6.*
+
+Supabase permite, por defecto, pedir un código por usuario cada 60 segundos.
+
+## 4. Plantillas de correo en español con el código
+
+Ruta: **Authentication → Emails → Templates** (`https://supabase.com/dashboard/project/_/auth/templates`). *Por confirmar: el nombre exacto del menú; la URL sí está documentada.*
+
+Edita dos plantillas para que muestren el código (`{{ .Token }}`) en lugar de un enlace. Según la documentación, el código de acceso sale de **«Magic link or OTP»**. Editamos también **«Confirm sign up»** porque es la que recibe una persona nueva.
+
+**Confirm sign up**
+- Asunto: `Tu código para entrar a Bodega COCOA`
+- Cuerpo:
+  ```html
+  <h2>Bienvenido a Bodega COCOA</h2>
+  <p>Tu código de verificación es:</p>
+  <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+  <p>Vence en 10 minutos. Si no pediste este código, ignora este correo.</p>
+  <p>Después de verificar tu correo, COCOA revisará tu cuenta antes de que puedas reservar.</p>
+  ```
+
+**Magic link or OTP**
+- Asunto: `Tu código para entrar a Bodega COCOA`
+- Cuerpo:
+  ```html
+  <h2>Entra a Bodega COCOA</h2>
+  <p>Tu código de acceso es:</p>
+  <p style="font-size:28px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+  <p>Vence en 10 minutos. Si no pediste este código, ignora este correo.</p>
+  ```
+
+No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código en la web.
+
+## 5. Cargar tu correo de administrador
+
+1. En tu computadora, copia `supabase/sql/03b_admins.ejemplo.sql` como `supabase/sql/03b_admins.local.sql`. Ese nombre está en `.gitignore` y nunca se sube.
+2. En la copia, cambia `admin@ejemplo.invalid` por tu correo institucional real, en minúsculas. Si hay varios administradores, agrega una fila por cada uno.
+3. Pega el contenido en el **SQL Editor** y pulsa **Run**.
+4. Regístrate en la web con ese correo y verifica el código. Al confirmar, tu cuenta queda como **administrador habilitado**.
+   - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve (solo si tu correo ya estaba verificado).
+
+## 6. Envío de correos
+
+**Lo que pasa hoy:** el correo integrado de Supabase **solo envía a las direcciones de los miembros del equipo** de la organización en Supabase (pestaña *Team*). A cualquier otra dirección responde «Email address not authorized.». Además, tiene un límite de **2 correos por hora** y no es para uso real. Un estudiante cualquiera **no recibiría su código**.
+
+**Para estudiantes reales hace falta SMTP propio:**
+1. Consigue una cuenta en un proveedor de correo transaccional que tenga un plan gratuito y te dé host, puerto, usuario y contraseña SMTP. Elegirlo es una decisión del equipo (ver la pregunta S22 del PRD).
+2. Ve a **Authentication → SMTP Settings** (`https://supabase.com/dashboard/project/_/auth/smtp`) y activa el SMTP propio.
+3. Llena el host, el puerto, el usuario, la contraseña, el remitente (por ejemplo `no-reply@tu-dominio`) y el nombre del remitente («Bodega COCOA»).
+   **La contraseña SMTP se escribe solo en el panel.**
+4. Con SMTP propio, el límite inicial es de 30 correos por hora. Se cambia en **Authentication → Rate Limits** (`https://supabase.com/dashboard/project/_/auth/rate-limits`).
+
+Los avisos de COCOA (cuenta pendiente, aprobada, rechazada, deshabilitada) **no se envían todavía**: quedan en la tabla `email_outbox` con estado `pendiente`. El envío se construye después.
+
+## 7. Plan B para la demostración: cuentas de prueba con contraseña
+
+Si el día de la demo no hay SMTP propio:
+
+1. Ve a **Authentication → Users → Add user → Create new user**. *Por confirmar: la opción **Auto Confirm User**; la documentación revisada no la describe.*
+2. Usa un correo con dominio USFQ que **no sea de nadie**, porque el hook y el trigger rechazan cualquier otro dominio. Por ejemplo `demo-estudiante-01@estud.usfq.edu.ec`. No uses «+» porque también se rechaza. Ponle una contraseña larga y márcalo como confirmado.
+3. Etiqueta la cuenta como demostración desde el SQL Editor:
+   ```sql
+   update public.profiles
+      set full_name = 'DEMO · Estudiante 01', career = 'Cuenta de demostración'
+    where email = 'demo-estudiante-01@estud.usfq.edu.ec';
+   ```
+4. La cuenta queda **pendiente**. Apruébala desde el panel de administrador de la web, que es justo parte del recorrido.
+5. Después de la demo, borra esas cuentas desde **Authentication → Users**. Su perfil se borra solo; el historial en `audit_log` se conserva.
+
+*Por confirmar:* si el hook «Before User Created» también se aplica a los usuarios creados desde el panel. Aunque no se aplique, el trigger de `03_cuentas.sql` rechaza los dominios no permitidos.
+
+## 8. Comprobar que `private` no está expuesto
+
+Ve a **Project Settings → Data API** y revisa que **Exposed schemas** **no** incluya `private` (normalmente solo está `public`). *Por confirmar: la ruta exacta; la documentación revisada no la menciona.*
+
+## Cómo sé que funcionó
+
+Ejecuta cada consulta en el **SQL Editor**. Al lado va el resultado esperado.
+
+| # | Consulta | Resultado esperado |
+| --- | --- | --- |
+| 1 | `select count(*) from pg_policies where schemaname = 'public' and policyname = 'lectura publica';` | `7` |
+| 2 | `select has_column_privilege('anon', 'public.assets', 'cost_price', 'select') as costo, has_column_privilege('anon', 'public.assets', 'serial_number', 'select') as serie, has_column_privilege('anon', 'public.assets', 'status', 'select') as estado;` | `false`, `false`, `true` |
+| 3 | `select has_table_privilege('anon', 'public.v_catalogo', 'select');` | `true` |
+| 4 | `select domain, user_type from public.allowed_email_domains order by domain;` | 2 filas: `estud.usfq.edu.ec · estudiante` y `usfq.edu.ec · docente_personal` |
+| 5 | `select public.hook_restrict_signup_by_email_domain('{"user":{"email":"a@gmail.com"}}');` | `{"error": {"message": "Usa tu correo USFQ (…@estud.usfq.edu.ec o …@usfq.edu.ec).", "http_code": 403}}` |
+| 6 | `select public.hook_restrict_signup_by_email_domain('{"user":{"email":"a@estud.usfq.edu.ec"}}');` | `{}` |
+| 7 | `select tgname from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal order by 1;` | Incluye `cocoa_al_confirmar_correo` y `cocoa_al_crear_usuario` |
+| 8 | `select relname, relrowsecurity from pg_class where relname in ('profiles', 'admin_emails', 'allowed_email_domains', 'audit_log', 'email_outbox');` | 5 filas, todas `true` |
+| 9 | `select has_function_privilege('anon', 'public.approve_account(uuid)', 'execute') as anon_aprueba, has_function_privilege('authenticated', 'public.hook_restrict_signup_by_email_domain(jsonb)', 'execute') as auth_hook;` | `false`, `false` |
+| 10 | `select rolbypassrls from pg_roles where rolname = 'postgres';` | `true`. Las funciones del administrador lo necesitan; si sale `false`, avísale al equipo antes de seguir |
+| 11 | Tras registrarte con tu correo de administrador: `select email, user_type, status from public.profiles;` | Tu fila con `administrador` y `habilitado` |
+| 12 | Tras registrar a otra persona: `select kind, to_role, status from public.email_outbox order by id desc limit 5;` | Una fila `account_pending · administradores · pendiente` |
+| 13 | Intento con un correo de Gmail desde la web | No se crea la cuenta y se muestra el mensaje «Usa tu correo USFQ…» |
