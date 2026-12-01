@@ -4,9 +4,11 @@
   "type": "module",
   "description": "Pruebas de SQL de Bodega COCOA 2.0 (el cliente vive en client/).",
   "scripts": {
-    "test:sql": "node --test \"supabase/tests/**/*.test.mjs\""
+    "test:sql": "node --test \"supabase/tests/**/*.test.mjs\"",
+    "probar:concurrencia": "node scripts/probar-concurrencia.mjs"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "0.5.16"
+    "@electric-sql/pglite": "0.5.16",
+    "@supabase/supabase-js": "2.119.0"
   }
 }
