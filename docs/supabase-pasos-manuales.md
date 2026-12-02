@@ -12,8 +12,10 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 2. [`supabase/sql/02_seguridad_catalogo.sql`](../supabase/sql/02_seguridad_catalogo.sql): oculta costos, series y notas a la clave pública.
 3. [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql): cuentas, hook, triggers, RLS y funciones del administrador.
 4. Tu copia local `supabase/sql/03b_admins.local.sql` (ver el paso 5).
+5. [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql): carrito, solicitudes y reservas.
+6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
 
-Los tres scripts se pueden volver a ejecutar sin perder datos. **Ojo:** si vuelves a ejecutar el SQL del profesor, borra y recrea las tablas del catálogo; después vuelve a ejecutar el 02.
+Todos los scripts de `supabase/sql/` se pueden volver a ejecutar sin perder datos. **Ojo:** si vuelves a ejecutar el SQL del profesor, borra y recrea las tablas del catálogo; después vuelve a ejecutar el 02.
 
 ## 1. Activar el hook «Before User Created»
 
@@ -80,6 +82,54 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
    - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve, pero solo si tu correo ya estaba verificado y la cuenta se creó con código.
    - **Una cuenta con contraseña no se promueve sola.** Es a propósito: evita que alguien registre antes tu correo con una contraseña suya y se quede con el rol de administrador cuando tú confirmes el código. Si te pasa, borra ese usuario en **Authentication → Users** y regístrate de nuevo con código.
 
+## 5b. Dejar un solo administrador
+
+Úsalo para que haya **una sola** persona administradora (por ejemplo, para la demostración). La función está en git sin ningún correo; el correo real va solo en tu copia local.
+
+1. Ejecuta [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) en el **SQL Editor** (después de `03_cuentas.sql`). Crea la función `private.fijar_administrador_unico`, que el cliente no puede ejecutar.
+2. En tu computadora crea `supabase/sql/05b_admin_unico.local.sql` con una sola línea:
+   ```sql
+   select * from private.fijar_administrador_unico('<correo institucional>');
+   ```
+   Todo archivo `supabase/sql/*.local.sql` está en `.gitignore`: nunca se sube.
+3. **Antes**, comprueba sin cambiar nada cómo está esa cuenta (cambia `<correo>`):
+   ```sql
+   select coalesce(encrypted_password, '') = '' as sin_contrasena,
+          email_confirmed_at is not null      as confirmado
+     from auth.users where email = '<correo>';
+   ```
+   - `true · true`: se promoverá. Sigue al punto 4.
+   - Ninguna fila: aún no se registró; se promoverá al confirmar su primer código.
+   - `sin_contrasena = false`: **no se promoverá**, y la función igual quita el rol a los demás, así que te quedarías **sin ningún administrador**. No sigas: ver «Si te quedas sin administrador» abajo.
+   *Por confirmar:* no está comprobado en el proyecto real si Supabase guarda una contraseña interna en las cuentas creadas con código. Si esta consulta da `false` para una cuenta que sí entró con código, la misma condición de `03_cuentas.sql` tampoco la promueve; avísale al equipo antes de seguir.
+   Para ensayar sin guardar nada, ejecuta `begin;`, la línea del punto 2 y `rollback;` juntas: ves la tabla de resultado y nada cambia.
+4. Pega la línea del punto 2 en el **SQL Editor** y pulsa **Run**. En una sola transacción:
+   - `admin_emails` queda solo con ese correo;
+   - cualquier otro administrador vuelve a `estudiante` o `docente_personal` según su dominio, con el mismo `status`;
+   - si ese correo ya se registró **con código** y lo confirmó, queda **administrador habilitado**. Si se registró **con contraseña** no se promueve (ver el paso 5). Si aún no se registra, se promueve al confirmar su primer código;
+   - cada cambio queda en `audit_log`.
+5. El resultado es una tabla `correo · accion`. Las acciones posibles:
+
+| Acción | Qué significa |
+| --- | --- |
+| `quitado_de_admin_emails` / `agregado_a_admin_emails` | Cambios en la lista de correos de administradores |
+| `quitado_rol_administrador` | Esa cuenta dejó de ser administradora (conserva su estado) |
+| `promovido_a_administrador` | El correo elegido ya es administrador habilitado |
+| `espera_registro` / `espera_confirmacion` | Se promoverá cuando se registre o confirme su código |
+| `no_promovido_tiene_contrasena` / `quitado_rol_tiene_contrasena` | La cuenta tiene contraseña: no es administradora. Bórrala en **Authentication → Users** y regístrate de nuevo con código; luego vuelve a ejecutar la línea |
+| `sin_cambios` | El correo elegido ya era administrador habilitado; si es la única fila, no cambió nada (repetirla no duplica) |
+
+Si el correo no es de un dominio permitido, la función falla con «El correo «…» no es de un dominio permitido» y no cambia nada. Si otra cuenta pasa a administrador mientras corre, falla con «Otra cuenta pasó a administrador…» y tampoco cambia nada: vuelve a ejecutarla.
+
+**Si te quedas sin administrador** (la cuenta tenía contraseña o aún no confirma): borra esa cuenta en **Authentication → Users**, regístrate de nuevo en la web **con código** y vuelve a ejecutar la línea. Si ya estaba en espera, basta con confirmar el código.
+
+### Cómo comprobar
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select email from public.admin_emails;` | 1 fila: el correo elegido |
+| `select email, user_type, status from public.profiles where user_type = 'administrador';` | 1 fila: el correo elegido · `administrador` · `habilitado` (o ninguna si esa persona aún no confirmó su primer código) |
+
 ## 6. Envío de correos
 
 **Lo que pasa hoy:** el correo integrado de Supabase **solo envía a las direcciones de los miembros del equipo** de la organización en Supabase (pestaña *Team*). A cualquier otra dirección responde «Email address not authorized.». Además, tiene un límite de **2 correos por hora** y no es para uso real. Un estudiante cualquiera **no recibiría su código**.
@@ -115,7 +165,7 @@ Si el día de la demo no hay SMTP propio:
 ## Notas de seguridad que conviene saber
 
 - **Cambio de correo:** si alguien cambia el correo de su cuenta, el nuevo también tiene que ser USFQ; si no, el cambio se rechaza. Si es válido, el perfil se actualiza y queda registrado en `audit_log`.
-- **Un administrador puede deshabilitar a otro administrador**, pero no a sí mismo. Quitar un correo de `admin_emails` **no** le quita el rol a quien ya es administrador: hay que hacerlo a mano desde el SQL Editor. La forma de revocar el rol se decidirá después.
+- **Un administrador puede deshabilitar a otro administrador**, pero no a sí mismo. Quitar un correo de `admin_emails` a mano **no** le quita el rol a quien ya es administrador. Para dejar un solo administrador y quitar el rol a los demás, usa el paso 5b.
 - *Por confirmar:* qué hace Supabase con un usuario sin confirmar que se registró con contraseña cuando el dueño real del correo entra con código. Mientras tanto, la promoción automática a administrador ya está protegida (ver el paso 5).
 
 ## 8. Comprobar que `private` no está expuesto
