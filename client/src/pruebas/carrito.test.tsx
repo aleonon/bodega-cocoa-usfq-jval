@@ -166,6 +166,7 @@ describe('CA-3.2 · el carrito vence a los 60 minutos', () => {
       .mockResolvedValueOnce(resp(null, 'Tu carrito venció. Vuelve a armarlo.'));
     abrir();
     expect(await screen.findByText(/Tu carrito vence en 1 min/)).toBeInTheDocument();
+    await act(async () => {}); // aplica los efectos pendientes: el intervalo ya existe antes de adelantar
     for (let s = 0; s < 61; s++) act(() => vi.advanceTimersByTime(1000));
     expect(await screen.findByRole('heading', { name: 'Tu carrito venció. Vuelve a armarlo.' })).toBeInTheDocument();
     expect(carrito.obtenerCarrito).toHaveBeenCalledTimes(2);
@@ -349,6 +350,7 @@ describe('hallazgos de la revisión: reloj, aviso único, foco y otra pestaña',
       .mockResolvedValueOnce(resp(null, 'Tu carrito venció. Vuelve a armarlo.'));
     abrir();
     await screen.findByText(/Tu carrito vence en 1 min/);
+    await act(async () => {}); // aplica los efectos pendientes: el intervalo ya existe antes de adelantar
     for (let s = 0; s < 61; s++) act(() => vi.advanceTimersByTime(1000));
     await waitFor(() => expect(carrito.obtenerCarrito).toHaveBeenCalledTimes(2));
     expect(await screen.findByText('Tu carrito está venciendo…')).toBeInTheDocument();
