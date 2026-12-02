@@ -64,3 +64,96 @@ export async function listarMisSolicitudes(): Promise<Solicitud[]> {
     items: (f.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
   }));
 }
+
+// ---------------------------------------------------------------------
+// Administración (E4). La vista admin_requests devuelve cero filas a quien no
+// es administrador, y approve_request / reject_request validan el rol en la base.
+// ---------------------------------------------------------------------
+
+export type SolicitudAdmin = Solicitud & {
+  solicitante: string | null;
+  correo: string;
+  resueltaEn: string | null;
+};
+
+export type ResultadoAprobacion = { tipo: 'aprobada' } | { tipo: 'vencida' };
+
+const COLUMNAS_ADMIN =
+  'id, status, requester_name, requester_email, start_at, end_at, purpose, rejection_reason, created_at, resolved_at, items';
+const MENSAJE_ADMIN = 'No pudimos cargar las solicitudes. Revisa tu conexión e inténtalo de nuevo.';
+const MENSAJE_ACCION = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
+// SQLSTATE con los que approve_request y reject_request responden en español.
+const CODIGOS_PROPIOS = new Set(['22023', 'P0002', '42501']);
+
+type FilaAdmin = Fila & { requester_name: string | null; requester_email: string; resolved_at: string | null };
+type ErrorBase = { message?: string; code?: string };
+
+function traducir(error: ErrorBase): ErrorSolicitudes {
+  if (import.meta.env.DEV) console.error(error);
+  const mensaje = error.message ?? '';
+  if (/permission denied/i.test(mensaje) || /JWT/i.test(mensaje)) return new ErrorSolicitudes('Necesitas iniciar sesión.');
+  // Postgres también usa 42501/22023 con textos propios en inglés: esos no se muestran.
+  if (/row-level security|violates|invalid input/i.test(mensaje)) return new ErrorSolicitudes(MENSAJE_ACCION);
+  if (error.code && CODIGOS_PROPIOS.has(error.code) && mensaje) return new ErrorSolicitudes(mensaje);
+  return new ErrorSolicitudes(MENSAJE_ACCION);
+}
+
+async function llamar<T>(funcion: string, parametros: Record<string, unknown>): Promise<T> {
+  let respuesta: { data: unknown; error: ErrorBase | null };
+  try {
+    respuesta = await supabase.rpc(funcion, parametros);
+  } catch {
+    throw new ErrorSolicitudes(MENSAJE_ACCION);
+  }
+  if (respuesta.error) throw traducir(respuesta.error);
+  return respuesta.data as T;
+}
+
+/** Todas las solicitudes (CA-4.1), de la más antigua a la más reciente (cola por hora de envío). */
+export async function listarSolicitudesAdmin(): Promise<SolicitudAdmin[]> {
+  // Refresco: las pendientes cuyo inicio ya llegó pasan a «vencida». Si falla, se lista igual.
+  try {
+    await supabase.rpc('expire_requests');
+  } catch {
+    /* sin conexión: la consulta de abajo mostrará el error */
+  }
+  let respuesta: { data: FilaAdmin[] | null; error: unknown };
+  try {
+    respuesta = await supabase.from('admin_requests').select(COLUMNAS_ADMIN).order('created_at', { ascending: true });
+  } catch {
+    throw new ErrorSolicitudes(MENSAJE_ADMIN);
+  }
+  if (respuesta.error) {
+    if (import.meta.env.DEV) console.error(respuesta.error);
+    throw new ErrorSolicitudes(MENSAJE_ADMIN);
+  }
+  return (respuesta.data ?? []).map((f) => ({
+    id: f.id,
+    estado: f.status,
+    inicio: f.start_at,
+    fin: f.end_at,
+    proposito: f.purpose,
+    motivoRechazo: f.rejection_reason,
+    creadaEn: f.created_at,
+    resueltaEn: f.resolved_at,
+    solicitante: f.requester_name,
+    correo: f.requester_email,
+    items: (f.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
+  }));
+}
+
+/**
+ * Aprueba la solicitud completa (CA-4.2). Si su inicio ya pasó, la base la deja
+ * «vencida» y lo devuelve sin error (CA-4.5). CA-4.7 llega como error en español.
+ */
+export async function aprobarSolicitud(id: number): Promise<ResultadoAprobacion> {
+  const r = await llamar<{ ok: boolean; status: string } | null>('approve_request', { p_id: id });
+  if (r?.ok) return { tipo: 'aprobada' };
+  if (r?.status === 'vencida') return { tipo: 'vencida' };
+  throw new ErrorSolicitudes(MENSAJE_ACCION);
+}
+
+/** Rechaza la solicitud completa con motivo (5–500 caracteres) y libera sus unidades (CA-4.3). */
+export async function rechazarSolicitud(id: number, motivo: string): Promise<void> {
+  await llamar('reject_request', { p_id: id, p_reason: motivo.trim() });
+}
