@@ -38,12 +38,3 @@ describe('api/supabase', () => {
   });
 });
 
-describe('api/carrito (provisional)', () => {
-  it('avisa que el carrito todavía no está disponible', async () => {
-    const { agregarAlCarrito } = await import('../api/carrito');
-    expect(await agregarAlCarrito({ productoId: 1, cantidad: 1 })).toEqual({
-      ok: false,
-      mensaje: 'El carrito todavía no está disponible.',
-    });
-  });
-});

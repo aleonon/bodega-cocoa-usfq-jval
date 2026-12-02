@@ -30,7 +30,7 @@ vi.mock('../api/catalogo', async (original) => {
 });
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
-  return { ...real, agregarAlCarrito: vi.fn(real.agregarAlCarrito) }; // espía sobre la función real
+  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) }; // sin llamar a Supabase
 });
 
 const USUARIO: Usuario = { id: 'u1', correo: 'ana@estud.usfq.edu.ec' };
@@ -280,7 +280,7 @@ describe('CA-1.4 · «Agregar a mi solicitud» según la sesión', () => {
     await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' });
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: Tascam DR-40' }));
     expect(carrito.agregarAlCarrito).toHaveBeenCalledWith({ productoId: 2, cantidad: 1 });
-    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
   });
 });
 

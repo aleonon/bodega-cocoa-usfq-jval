@@ -21,6 +21,12 @@ vi.mock('../api/catalogo', async (original) => {
   };
 });
 
+// Carrito simulado: «Agregar a mi solicitud» no llama a Supabase (la API real se prueba en api-carrito.test.ts).
+vi.mock('../api/carrito', async (original) => {
+  const real = await original<typeof import('../api/carrito')>();
+  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) };
+});
+
 // Sesión simulada: por defecto, una cuenta habilitada (los casos sin sesión están en cuenta.test.tsx).
 vi.mock('../api/cuenta', async (original) => {
   const real = await original<typeof import('../api/cuenta')>();
@@ -246,13 +252,13 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
     const boton = await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' });
     await usuario.click(boton);
     // Se muestra en el aviso global (una sola región role="status").
-    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
     expect(document.querySelectorAll('[role="status"][aria-live]')).toHaveLength(1);
     const kits = screen.getByRole('region', { name: 'Kits' });
     await usuario.click(within(document.querySelector('[data-avisos]') as HTMLElement).getByRole('button', { name: 'Cerrar aviso' }));
     expect(document.querySelector('[data-avisos]')).toBeEmptyDOMElement();
     await usuario.click(within(kits).getByRole('button', { name: 'Agregar a mi solicitud: KIT Sony FX3 #1' }));
-    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
   });
 
   it('también desde la ficha', async () => {
@@ -260,7 +266,7 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
     abrir('/catalogo/tascam-dr-40');
     await screen.findByRole('link', { name: 'Prueba, mi cuenta' }); // sesión cargada
     await usuario.click(await screen.findByRole('button', { name: 'Agregar a mi solicitud: TASCAM DR-40' }));
-    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('El carrito todavía no está disponible.'));
+    await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
   });
 });
 
