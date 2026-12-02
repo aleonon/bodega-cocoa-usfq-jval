@@ -11,11 +11,10 @@ export const PANTALLAS = [
   { ruta: '/', titulo: 'Bodega COCOA', descripcion: 'Reserva equipos audiovisuales de COCOA. Menos fricción. Más creación.' },
 ] as const;
 
-// Provisionales que piden sesión o rol. /carrito y /mis-solicitudes son de Ailyn:
-// aquí solo se envuelven con la guarda; su contenido lo reemplaza ella.
+// Pantallas que piden sesión (E3): carrito y solicitudes propias, con carga diferida.
 export const PANTALLAS_CON_SESION = [
-  { ruta: '/carrito', titulo: 'Carrito' },
-  { ruta: '/mis-solicitudes', titulo: 'Mis solicitudes' },
+  { ruta: '/carrito', titulo: 'Carrito', cargar: async () => (await import('./paginas/Carrito')).Carrito },
+  { ruta: '/mis-solicitudes', titulo: 'Mis solicitudes', cargar: async () => (await import('./paginas/MisSolicitudes')).MisSolicitudes },
 ] as const;
 
 export const rutas: RouteObject[] = [
@@ -35,7 +34,10 @@ export const rutas: RouteObject[] = [
       { path: '/kits/:slug', lazy: async () => ({ Component: (await import('./paginas/FichaKit')).FichaKit }) },
       ...PANTALLAS_CON_SESION.map((p) => ({
         path: p.ruta,
-        element: <RequiereSesion><PaginaProvisional titulo={p.titulo} /></RequiereSesion>,
+        lazy: async () => {
+          const Pagina = await p.cargar();
+          return { Component: () => <RequiereSesion><Pagina /></RequiereSesion> };
+        },
       })),
       { path: '/admin', element: <SoloAdmin><PaginaProvisional titulo="Panel de administración" /></SoloAdmin> },
       { path: '/entrar', lazy: async () => ({ Component: (await import('./paginas/Entrar')).Entrar }) },
