@@ -1,0 +1,17 @@
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-5); max-width: var(--reading-max); }
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-card);
+  background: var(--color-white);
+}
+.cabecera { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; justify-content: space-between; }
+.titulo { font-size: var(--text-lg); font-weight: var(--weight-bold); }
+.ventana { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font-weight: var(--weight-semibold); }
+.items { margin: 0; padding-left: var(--space-5); overflow-wrap: anywhere; }
+.etiqueta { font-weight: var(--weight-semibold); }
+.motivo { padding: var(--space-3) var(--space-4); border-radius: var(--radius-control); color: var(--color-error); background: var(--color-error-bg); }
+.enviada { color: var(--color-muted); font-size: var(--text-sm); }
