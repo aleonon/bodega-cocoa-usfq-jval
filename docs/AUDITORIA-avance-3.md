@@ -43,3 +43,5 @@
 **Total:** 31 criterios · **cumple:** 10 · **parcial:** 9 · **no cumple:** 0 · **pendiente:** 12.
 
 Nota CA-5.3 (parcial, solo catálogo): a 390 y 1280 px, `/catalogo`, una ficha, un kit y el estado vacío tienen `scrollWidth == innerWidth` (sin desborde horizontal), medido con `scripts/revision-visual/capturar.mjs` el 1 dic 2026.
+
+Nota CA-5.1 y CA-5.2 (siguen pendientes hasta que exista la URL de Render): la guía está en [`despliegue.md`](despliegue.md) y la comprobación automática en `scripts/revisar-publicado.mjs`, que el 2 dic 2026 pasó contra `vite preview` del build local. El código compilado contiene los textos `service_role` y `sb_secret_` solo en las guardas que **rechazan** claves secretas (`client/src/api/supabase.ts` y supabase-js), no una clave real; `localhost` aparece solo como valor interno de react-router y supabase-js.

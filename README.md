@@ -31,6 +31,7 @@ Plataforma web adaptable a computadoras y móviles para que estudiantes y profes
 | [`docs/specs/01-recorrido-2-dic.md`](docs/specs/01-recorrido-2-dic.md) | Spec 01: recorrido y criterios de aceptación del avance 3 (2 dic 2026). |
 | [`docs/AUDITORIA-avance-3.md`](docs/AUDITORIA-avance-3.md) | Auditoría del avance 3: evidencia y resultado de cada criterio de la spec 01. |
 | [`docs/preguntas-abiertas.md`](docs/preguntas-abiertas.md) | Preguntas pendientes para el cliente y el profesor, con el supuesto que usamos mientras tanto. |
+| [`docs/despliegue.md`](docs/despliegue.md) | Guía de despliegue en Render (Static Site), configuración de Supabase y lista de comprobación posterior para verificar CA-5.1 y CA-5.2 en la URL pública. |
 | [`docs/contexto-proyecto.md`](docs/contexto-proyecto.md) | Contexto ampliado del proyecto: dominio, stack, seguridad y decisiones vigentes. |
 | [`docs/diseno/brand-board.html`](docs/diseno/brand-board.html) | Brand board v2.0: concepto, color, tipografía, componentes y pantallas. |
 | [`DESIGN.md`](DESIGN.md) | Sistema de diseño del frontend: tokens, componentes y reglas de uso para el equipo y el agente de desarrollo. |
