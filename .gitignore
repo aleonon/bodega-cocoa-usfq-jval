@@ -13,9 +13,9 @@ coverage/
 # Datos privados del catálogo (costos, series)
 data-private/
 
-# Supabase: temporales de la CLI y lista local de administradores
+# Supabase: temporales de la CLI y copias locales con correos reales (*.local.sql)
 supabase/.temp/
-supabase/sql/03b_admins.local.sql
+supabase/sql/*.local.sql
 
 # Plantilla de variables del cliente (sin valores): sí se versiona
 !client/.env.example
