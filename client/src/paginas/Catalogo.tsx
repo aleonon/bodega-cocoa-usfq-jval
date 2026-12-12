@@ -1,8 +1,12 @@
+// Catálogo público (CA-2.1 a CA-2.5) con dos secciones (CA-6.2): «Equipos sueltos» y
+// «Kits». La sección activa, la búsqueda y la categoría viven en la URL. En el celular
+// el buscador queda fijo bajo la navegación (CA-6.5).
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listarCategorias, listarKits, listarProductos } from '../api/catalogo';
 import { Esqueleto } from '../componentes/Esqueleto/Esqueleto';
 import { MensajeError } from '../componentes/MensajeError/MensajeError';
+import { Pestanas } from '../componentes/Pestanas/Pestanas';
 import { TarjetaVacia } from '../componentes/TarjetaVacia/TarjetaVacia';
 import catalogo from '../componentes/catalogo/Catalogo.module.css';
 import { TarjetaKit } from '../componentes/catalogo/TarjetaKit';
@@ -12,19 +16,23 @@ import { normalizar } from '../utils/texto';
 import estilos from './Catalogo.module.css';
 import { useTituloDocumento } from './useTituloDocumento';
 
+type Seccion = 'equipos' | 'kits';
 const cargarProductos = () => Promise.all([listarProductos(), listarCategorias()]);
+const VACIO_EQUIPOS = 'No encontramos equipos con esos filtros. Quita un filtro o explora otra categoría.';
 
 export function Catalogo() {
   useTituloDocumento('Catálogo');
   const [parametros, setParametros] = useSearchParams();
   const q = parametros.get('q') ?? '';
   const categoria = parametros.get('categoria') ?? '';
+  const seccion: Seccion = parametros.get('seccion') === 'kits' ? 'kits' : 'equipos';
   const { estado, reintentar } = useCarga(cargarProductos);
-  // Los kits se cargan aparte: si fallan, los 30 equipos siguen visibles.
+  // Los kits se cargan aparte: si fallan, los equipos siguen visibles.
   const kits = useCarga(listarKits);
 
   // Cambia un parámetro de la URL sin llenar el historial (se puede compartir y recargar).
-  function fijar(nombre: 'q' | 'categoria', valor: string) {
+  // Los demás parámetros (sección, búsqueda, categoría) se conservan.
+  function fijar(nombre: 'q' | 'categoria' | 'seccion', valor: string) {
     setParametros((p) => {
       const nuevos = new URLSearchParams(p);
       if (valor) nuevos.set(nombre, valor); else nuevos.delete(nombre);
@@ -32,96 +40,128 @@ export function Catalogo() {
     }, { replace: true });
   }
 
-  const filtrados = useMemo(() => {
+  const termino = normalizar(q);
+
+  const equipos = useMemo(() => {
     if (estado.tipo !== 'listo') return [];
     const [productos, categorias] = estado.datos;
     const nombreCategoria = categorias.find((c) => c.slug === categoria)?.nombre;
-    const termino = normalizar(q);
     return productos.filter((p) =>
       (!categoria || p.categoria === nombreCategoria) &&
       (!termino || normalizar(`${p.nombre} ${p.marca ?? ''} ${p.categoria ?? ''}`).includes(termino)));
-  }, [estado, q, categoria]);
+  }, [estado, termino, categoria]);
+
+  // Los kits no tienen categoría: se busca en su nombre y en los de sus componentes.
+  const kitsFiltrados = useMemo(() => {
+    if (kits.estado.tipo !== 'listo') return [];
+    return kits.estado.datos.filter((k) =>
+      !termino || normalizar(`${k.nombre} ${k.componentes.map((c) => c.nombre).join(' ')}`).includes(termino));
+  }, [kits.estado, termino]);
+
+  const totalEquipos = estado.tipo === 'listo' ? ` (${estado.datos[0].length})` : '';
+  const totalKits = kits.estado.tipo === 'listo' ? ` (${kits.estado.datos.length})` : '';
+  const enKits = seccion === 'kits';
 
   return (
     <div className={estilos.pagina}>
       <header className={estilos.cabecera}>
         <h1 className={estilos.titulo}>Catálogo</h1>
         <p className={estilos.bajada}>Encuentra el equipo para tu próximo proyecto.</p>
-
-        <form className={estilos.buscador} role="search" onSubmit={(e) => e.preventDefault()}>
-          <label className={estilos.etiqueta} htmlFor="buscar-equipo">Buscar equipo</label>
-          <div className={estilos.campo}>
-            <input
-              id="buscar-equipo"
-              className={estilos.entrada}
-              type="search"
-              placeholder="Nombre, marca o categoría"
-              value={q}
-              onChange={(e) => fijar('q', e.target.value)}
-            />
-          </div>
-        </form>
-
-        {estado.tipo === 'listo' && (
-          <nav aria-label="Categorías">
-            <ul className={catalogo.chips}>
-              <li>
-                <button type="button" className={catalogo.chip} aria-pressed={!categoria}
-                  onClick={() => fijar('categoria', '')}>Todas</button>
-              </li>
-              {estado.datos[1].map((c) => (
-                <li key={c.slug}>
-                  <button type="button" className={catalogo.chip} aria-pressed={categoria === c.slug}
-                    onClick={() => fijar('categoria', categoria === c.slug ? '' : c.slug)}>{c.nombre}</button>
-                </li>
-              ))}
-            </ul>
-          </nav>
-        )}
       </header>
 
-      {estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando el catálogo…" lineas={6} />}
-
-      {estado.tipo === 'error' && <MensajeError mensaje={estado.mensaje} onReintentar={reintentar} />}
-
-      {estado.tipo === 'listo' && (
-        <>
-          <section className={estilos.seccion} aria-labelledby="titulo-equipos">
-            <h2 id="titulo-equipos" className={estilos.subtitulo}>Equipos</h2>
-            <p className={estilos.resultado} role="status">
-              {filtrados.length === 1 ? '1 equipo' : `${filtrados.length} equipos`}
-            </p>
-            {filtrados.length === 0 ? (
-              <TarjetaVacia
-                nivelTitulo={3}
-                titulo="No encontramos equipos con esos filtros. Quita un filtro o explora otra categoría."
-                accion={{ texto: 'Quitar filtros', a: '/catalogo' }}
+      <Pestanas<Seccion>
+        etiqueta="Secciones del catálogo"
+        prefijo="catalogo"
+        activa={seccion}
+        alElegir={(s) => fijar('seccion', s === 'equipos' ? '' : s)}
+        pestanas={[
+          { id: 'equipos', texto: `Equipos sueltos${totalEquipos}` },
+          { id: 'kits', texto: `Kits${totalKits}` },
+        ]}
+      >
+        <div className={estilos.panel}>
+          {/* Fijo bajo la navegación al hacer scroll (CA-6.5) */}
+          <form className={estilos.barraBuscador} role="search" onSubmit={(e) => e.preventDefault()}>
+            <label className={estilos.etiqueta} htmlFor="buscar-catalogo">{enKits ? 'Buscar kit' : 'Buscar equipo'}</label>
+            <div className={estilos.campo}>
+              <input
+                id="buscar-catalogo"
+                className={estilos.entrada}
+                type="search"
+                placeholder={enKits ? 'Nombre del kit o de un equipo' : 'Nombre, marca o categoría'}
+                value={q}
+                onChange={(e) => fijar('q', e.target.value)}
               />
-            ) : (
-              <ul className={catalogo.rejilla}>
-                {filtrados.map((p) => <li key={p.id}><TarjetaProducto producto={p} /></li>)}
-              </ul>
-            )}
-          </section>
+            </div>
+          </form>
 
-          <section className={estilos.seccion} aria-labelledby="titulo-kits">
-            <h2 id="titulo-kits" className={estilos.subtitulo}>Kits</h2>
-            {kits.estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando los kits…" lineas={3} />}
-            {kits.estado.tipo === 'error' && (
-              <MensajeError mensaje="No pudimos cargar los kits. Inténtalo de nuevo." onReintentar={kits.reintentar} />
-            )}
-            {kits.estado.tipo === 'listo' && (
-              kits.estado.datos.length === 0 ? (
-                <p className={estilos.resultado}>Todavía no hay kits en el catálogo.</p>
-              ) : (
-                <ul className={catalogo.rejilla}>
-                  {kits.estado.datos.map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
-                </ul>
-              )
-            )}
-          </section>
-        </>
-      )}
+          {!enKits && estado.tipo === 'listo' && (
+            <nav aria-label="Categorías">
+              <ul className={catalogo.chips}>
+                <li>
+                  <button type="button" className={catalogo.chip} aria-pressed={!categoria}
+                    onClick={() => fijar('categoria', '')}>Todas</button>
+                </li>
+                {estado.datos[1].map((c) => (
+                  <li key={c.slug}>
+                    <button type="button" className={catalogo.chip} aria-pressed={categoria === c.slug}
+                      onClick={() => fijar('categoria', categoria === c.slug ? '' : c.slug)}>{c.nombre}</button>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          )}
+
+          {!enKits && (
+            <section className={estilos.seccion} aria-labelledby="titulo-equipos">
+              <h2 id="titulo-equipos" className={estilos.subtitulo}>Equipos</h2>
+              {estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando el catálogo…" lineas={6} />}
+              {estado.tipo === 'error' && <MensajeError mensaje={estado.mensaje} onReintentar={reintentar} />}
+              {estado.tipo === 'listo' && (
+                <>
+                  <p className={estilos.resultado} role="status">
+                    {equipos.length === 1 ? '1 equipo' : `${equipos.length} equipos`}
+                  </p>
+                  {equipos.length === 0 ? (
+                    <TarjetaVacia nivelTitulo={3} titulo={VACIO_EQUIPOS}
+                      accion={{ texto: 'Quitar filtros', a: '/catalogo' }} />
+                  ) : (
+                    <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
+                      {equipos.map((p) => <li key={p.id}><TarjetaProducto producto={p} /></li>)}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+
+          {enKits && (
+            <section className={estilos.seccion} aria-labelledby="titulo-kits">
+              <h2 id="titulo-kits" className={estilos.subtitulo}>Kits</h2>
+              {kits.estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando los kits…" lineas={3} />}
+              {kits.estado.tipo === 'error' && (
+                <MensajeError mensaje="No pudimos cargar los kits. Inténtalo de nuevo." onReintentar={kits.reintentar} />
+              )}
+              {kits.estado.tipo === 'listo' && (
+                <>
+                  <p className={estilos.resultado} role="status">
+                    {kitsFiltrados.length === 1 ? '1 kit' : `${kitsFiltrados.length} kits`}
+                  </p>
+                  {kitsFiltrados.length === 0 ? (
+                    <TarjetaVacia nivelTitulo={3}
+                      titulo={kits.estado.datos.length === 0 ? 'Todavía no hay kits en el catálogo.' : 'No encontramos kits con esa búsqueda.'}
+                      accion={kits.estado.datos.length === 0 ? undefined : { texto: 'Quitar búsqueda', a: '/catalogo?seccion=kits' }} />
+                  ) : (
+                    <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
+                      {kitsFiltrados.map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
+                    </ul>
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
+      </Pestanas>
     </div>
   );
 }

@@ -81,7 +81,7 @@ const nombres = () => equipos().map((a) => within(a).getByRole('heading').textCo
 describe('CA-2.1 · lista del catálogo sin cuenta', () => {
   it('muestra cada producto con foto o marcador, nombre, categoría y unidades', async () => {
     abrir('/catalogo');
-    await screen.findByRole('heading', { name: 'Equipos' });
+    await screen.findByText(/^\d+ equipos?$/); // lista cargada
     expect(nombres()).toEqual(['Sony FX3', 'TASCAM DR-40', 'Trípode Manfrotto']);
 
     const fx3 = equipos()[0]!;
@@ -108,7 +108,7 @@ describe('CA-2.1 · lista del catálogo sin cuenta', () => {
 
   it('nunca muestra precios, costos ni series', async () => {
     abrir('/catalogo');
-    await screen.findByRole('heading', { name: 'Equipos' });
+    await screen.findByText(/^\d+ equipos?$/); // lista cargada
     expect(document.body.textContent).not.toMatch(/\$|precio|costo|serie|comprar/i);
   });
 
@@ -226,9 +226,9 @@ describe('CA-2.5 · fichas de equipo y de kit', () => {
   });
 
   it('el catálogo tiene una sección de kits que enlaza a su ficha', async () => {
-    abrir('/catalogo');
+    abrir('/catalogo?seccion=kits');
     const kits = await screen.findByRole('region', { name: 'Kits' });
-    expect(within(kits).getByRole('link', { name: 'KIT Sony FX3 #1' })).toHaveAttribute('href', '/kits/kit-sony-fx3-1');
+    expect(await within(kits).findByRole('link', { name: 'KIT Sony FX3 #1' })).toHaveAttribute('href', '/kits/kit-sony-fx3-1');
     expect(within(kits).getByText('2 componentes')).toBeInTheDocument();
   });
 
@@ -254,9 +254,11 @@ describe('«Agregar a mi solicitud» (useAgregarAlCarrito)', () => {
     // Se muestra en el aviso global (una sola región role="status").
     await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
     expect(document.querySelectorAll('[role="status"][aria-live]')).toHaveLength(1);
-    const kits = screen.getByRole('region', { name: 'Kits' });
     await usuario.click(within(document.querySelector('[data-avisos]') as HTMLElement).getByRole('button', { name: 'Cerrar aviso' }));
     expect(document.querySelector('[data-avisos]')).toBeEmptyDOMElement();
+    await usuario.click(screen.getByRole('tab', { name: /^Kits/ })); // los kits están en su propia sección (CA-6.2)
+    const kits = await screen.findByRole('region', { name: 'Kits' });
+    await within(kits).findByRole('button', { name: 'Agregar a mi solicitud: KIT Sony FX3 #1' });
     await usuario.click(within(kits).getByRole('button', { name: 'Agregar a mi solicitud: KIT Sony FX3 #1' }));
     await waitFor(() => expect(document.querySelector('[data-avisos]')).toHaveTextContent('Agregado a tu solicitud.'));
   });
@@ -312,9 +314,12 @@ describe('CA-2.4 en las fichas y cambio de slug', () => {
 
   it('si fallan los kits, los equipos siguen visibles', async () => {
     vi.mocked(api.listarKits).mockRejectedValue(new Error('fallo'));
+    const usuario = userEvent.setup();
     abrir('/catalogo');
+    await screen.findByText(/^\d+ equipos?$/);
+    expect(nombres()).toHaveLength(3);
+    await usuario.click(screen.getByRole('tab', { name: 'Kits' })); // sin total: no cargaron
     const kits = await screen.findByRole('region', { name: 'Kits' });
     expect(await within(kits).findByRole('alert')).toHaveTextContent('No pudimos cargar los kits.');
-    expect(nombres()).toHaveLength(3);
   });
 });

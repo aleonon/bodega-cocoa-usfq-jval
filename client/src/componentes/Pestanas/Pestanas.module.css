@@ -1,0 +1,20 @@
+.lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+.pestana {
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-5);
+  border: 0;
+  border-bottom: var(--border-width-strong) solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.pestana:hover { color: var(--color-coal); }
+/* Activa: color Y línea inferior (no solo color, DESIGN.md §9) */
+.pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-coal); }
