@@ -24,6 +24,12 @@ const INVISIBLES = [
   cp(0x200b, 0x200b, 0x200b, 0x200b, 0x200b),        // espacio de ancho cero
   cp(0x3000, 0xfeff, 0x2028, 0x2029, 0x202f, 0x205f), // otros espacios Unicode
   `ab${cp(0x200b, 0x200b, 0x200b)}\t\nc`,            // solo 3 visibles
+  cp(0x85, 0x85, 0x85, 0x85, 0x85),                  // NEL (fuera de \s según el locale)
+  cp(0xad, 0x200c, 0x200d, 0x200e, 0x200f, 0x2060),  // guion suave y de formato
+  cp(0x1, 0x2, 0x7f, 0x9f, 0x1b, 0x7),               // caracteres de control
+  cp(0x3164, 0xffa0, 0x115f, 0x2800, 0x34f),         // rellenos y braille en blanco
+  cp(0xfe0f, 0x180e, 0x202a, 0x202e, 0x2066),        // selectores y marcas de dirección
+  cp(0xe0020, 0xe0041, 0xe007f, 0xe0001, 0xe0062),   // etiquetas
 ];
 
 const dia = (n) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
@@ -131,8 +137,9 @@ test('CA-8.6: reject_account rechaza motivos sin 5 caracteres visibles y no camb
   const p = (await db.query('select status, rejection_reason from public.profiles where id = $1', [otro])).rows[0];
   assert.deepEqual(p, { status: 'pendiente', rejection_reason: null });
 
+  // Letras con tilde y eñe cuentan como visibles.
   await como(db, 'authenticated', admin, () =>
-    db.query('select public.reject_account($1, $2)', [otro, 'ab\tcde']));
+    db.query('select public.reject_account($1, $2)', [otro, '\tÑandú\n']));
   assert.equal((await db.query('select status from public.profiles where id = $1', [otro])).rows[0].status, 'rechazado');
 });
 
