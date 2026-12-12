@@ -69,7 +69,11 @@ describe('api/cuentasAdmin', () => {
     respuesta = { error: { code: '42501', message: 'No puedes cambiar el estado de tu propia cuenta.' } };
     await expect(api.aprobarCuenta('u1')).rejects.toThrow('No puedes cambiar el estado de tu propia cuenta.');
     respuesta = { error: { code: '22023', message: 'La cuenta está «habilitado» y no puede pasar a «habilitado».' } };
-    await expect(api.aprobarCuenta('u1')).rejects.toThrow('La cuenta está «habilitado»');
+    await expect(api.aprobarCuenta('u1')).rejects.toThrow(api.MENSAJE_YA_REVISADA); // sin el valor interno
+    respuesta = { error: { code: '42501', message: 'Necesitas iniciar sesión.' } };
+    await expect(api.aprobarCuenta('u1')).rejects.toThrow('Tu sesión venció. Vuelve a entrar.');
+    respuesta = { error: { code: '22023', message: 'Escribe un motivo de al menos 5 caracteres.' } };
+    await expect(api.rechazarCuenta('u1', 'abc')).rejects.toThrow('Escribe un motivo de al menos 5 caracteres.');
     respuesta = { error: { code: '22023', message: 'invalid input syntax for type uuid: "x"' } };
     await expect(api.aprobarCuenta('x')).rejects.toThrow('No pudimos completar esta acción.');
     respuesta = { error: { code: 'XX000', message: 'boom' } };

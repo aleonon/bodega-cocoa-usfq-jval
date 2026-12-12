@@ -213,18 +213,49 @@ describe('CA-1.6 · rechazar con motivo', () => {
     expect(campo).toHaveFocus();
     expect(screen.queryByRole('dialog')).toBeNull(); // sin modal
 
-    await usuario.type(campo, '  abcd  ');
+    await usuario.type(campo, '  abcd  '); // 4 caracteres sin los espacios de los extremos
     expect(within(t).getByText(/^4\/500/)).toBeInTheDocument();
     await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
     expect(within(t).getByRole('alert')).toHaveTextContent('Escribe un motivo de al menos 5 caracteres.');
     expect(campo).toHaveAttribute('aria-invalid', 'true');
     expect(cuentasAdmin.rechazarCuenta).not.toHaveBeenCalled();
 
-    await usuario.type(campo, 'e');
+    await usuario.clear(campo);
+    await usuario.type(campo, 'abcde'); // exactamente 5
+    expect(within(t).getByText(/^5\/500/)).toBeInTheDocument();
     await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
-    expect(cuentasAdmin.rechazarCuenta).toHaveBeenCalledWith('p1', '  abcd  e');
+    expect(cuentasAdmin.rechazarCuenta).toHaveBeenCalledWith('p1', 'abcde');
     expect(await screen.findByText('Cuenta rechazada.')).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: 'Persona p1' })).toBeNull();
+  });
+
+  it('un motivo de solo tabuladores o saltos de línea cuenta 0 y no llama', async () => {
+    const usuario = userEvent.setup();
+    abrir();
+    const t = await screen.findByRole('article', { name: 'Persona p1' });
+    await usuario.click(within(t).getByRole('button', { name: 'Rechazar la cuenta de Persona p1' }));
+    const campo = within(t).getByLabelText('Motivo del rechazo');
+    await usuario.click(campo);
+    await usuario.paste('\t\t\t\n\n\t');
+    expect(within(t).getByText(/^0\/500/)).toBeInTheDocument();
+    await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(within(t).getByRole('alert')).toHaveTextContent('Escribe un motivo de al menos 5 caracteres.');
+    expect(cuentasAdmin.rechazarCuenta).not.toHaveBeenCalled();
+  });
+
+  it('al rechazar baja el contador, y al cancelar y reabrir el motivo empieza vacío', async () => {
+    const usuario = userEvent.setup();
+    abrir();
+    await screen.findByRole('tab', { name: 'Cuentas (2)' });
+    const t = screen.getByRole('article', { name: 'Persona p1' });
+    await usuario.click(within(t).getByRole('button', { name: 'Rechazar la cuenta de Persona p1' }));
+    await usuario.type(within(t).getByLabelText('Motivo del rechazo'), 'texto viejo');
+    await usuario.click(within(t).getByRole('button', { name: 'Cancelar' }));
+    await usuario.click(within(t).getByRole('button', { name: 'Rechazar la cuenta de Persona p1' }));
+    expect(within(t).getByLabelText('Motivo del rechazo')).toHaveValue('');
+    await usuario.type(within(t).getByLabelText('Motivo del rechazo'), 'No pertenece a COCOA');
+    await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(await screen.findByRole('tab', { name: 'Cuentas (1)' })).toBeInTheDocument();
   });
 
   it('más de 500 caracteres da error y no llama', async () => {
@@ -248,6 +279,53 @@ describe('CA-1.6 · rechazar con motivo', () => {
     await usuario.click(within(t).getByRole('button', { name: 'Cancelar' }));
     expect(within(t).queryByLabelText('Motivo del rechazo')).toBeNull();
     expect(cuentasAdmin.rechazarCuenta).not.toHaveBeenCalled();
+  });
+});
+
+describe('contador y carreras', () => {
+  it('si el recuento falla, la pestaña dice solo «Cuentas»', async () => {
+    vi.mocked(cuentasAdmin.contarPendientes).mockRejectedValue(new Error('red'));
+    abrir();
+    await screen.findByRole('article', { name: 'Persona p1' });
+    expect(screen.getByRole('tab', { name: 'Cuentas' })).toBeInTheDocument();
+  });
+
+  it('mientras se aprueba no se puede cambiar de chip (la lista no se mezcla)', async () => {
+    let terminar!: () => void;
+    vi.mocked(cuentasAdmin.aprobarCuenta).mockReturnValue(new Promise<void>((r) => { terminar = r; }));
+    const usuario = userEvent.setup();
+    abrir();
+    const t = await screen.findByRole('article', { name: 'Persona p1' });
+    await usuario.click(within(t).getByRole('button', { name: 'Aprobar la cuenta de Persona p1' }));
+    expect(within(t).getByRole('button', { name: 'Aprobando la cuenta de Persona p1' })).toBeDisabled();
+    for (const chip of ['Pendientes', 'Habilitadas', 'Rechazadas']) {
+      expect(screen.getByRole('button', { name: chip })).toBeDisabled();
+    }
+    await act(async () => terminar());
+    expect(await screen.findByText('Cuenta habilitada.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Habilitadas' })).toBeEnabled();
+  });
+
+  it('aria-controls solo en la pestaña activa (su panel es el único que existe)', async () => {
+    abrir();
+    const cuentas = await screen.findByRole('tab', { name: /^Cuentas/ });
+    expect(cuentas).toHaveAttribute('aria-controls', 'panel-cuentas');
+    expect(document.getElementById('panel-cuentas')).toHaveAttribute('role', 'tabpanel');
+    expect(screen.getByRole('tab', { name: 'Solicitudes' })).not.toHaveAttribute('aria-controls');
+    expect(screen.getByRole('tabpanel')).not.toHaveAttribute('tabindex');
+  });
+
+  it('si otro administrador ya la revisó, avisa y recarga la lista', async () => {
+    vi.mocked(cuentasAdmin.aprobarCuenta).mockImplementation(async (id) => {
+      base.pendiente = base.pendiente.filter((x) => x.id !== id); // ya no está pendiente
+      throw new cuentasAdmin.ErrorCuentasAdmin(cuentasAdmin.MENSAJE_YA_REVISADA);
+    });
+    const usuario = userEvent.setup();
+    abrir();
+    const t = await screen.findByRole('article', { name: 'Persona p1' });
+    await usuario.click(within(t).getByRole('button', { name: 'Aprobar la cuenta de Persona p1' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Esta cuenta ya fue revisada.');
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'Persona p1' })).toBeNull());
   });
 });
 
