@@ -45,3 +45,11 @@
 Nota CA-5.3 (parcial, solo catálogo): a 390 y 1280 px, `/catalogo`, una ficha, un kit y el estado vacío tienen `scrollWidth == innerWidth` (sin desborde horizontal), medido con `scripts/revision-visual/capturar.mjs` el 1 dic 2026.
 
 Nota CA-5.1 y CA-5.2 (siguen pendientes hasta que exista la URL de Render): la guía está en [`despliegue.md`](despliegue.md) y la comprobación automática en `scripts/revisar-publicado.mjs`, que el 2 dic 2026 pasó contra `vite preview` del build local. El código compilado contiene los textos `service_role` y `sb_secret_` solo en las guardas que **rechazan** claves secretas (`client/src/api/supabase.ts` y supabase-js), no una clave real; `localhost` aparece solo como valor interno de react-router y supabase-js.
+
+## Spec 02 — evidencia de interfaz (12 dic 2026)
+
+| Criterio | Evidencia | Resultado |
+| --- | --- | --- |
+| CA-6.1 | `client/src/pruebas/portada.test.tsx` (texto, 6 equipos con criterio estable «con foto primero, por nombre», «Fotografía pendiente», «Ver catálogo» e «Iniciar sesión» sin sesión, cargando/vacío/error). Proyecto real: `/` muestra 6 tarjetas. | cumple (API simulada + recorrido real) |
+| CA-6.2 | `client/src/pruebas/catalogo-secciones.test.tsx` (pestañas con teclado, `?seccion=` que conserva `?q=` y `?categoria=`, búsqueda por sección, sin chips en Kits, estados). «(N)» es el total de la sección; lo filtrado se dice aparte (SUPUESTO). | cumple (API simulada) |
+| CA-6.5 / CA-0.2 | `node scripts/revision-visual/medir.mjs` con Chrome headless (CDP) contra el proyecto real, 12 dic 2026 14:46: `/`, `/catalogo` y `/catalogo?seccion=kits` a 390 y 1280 px → `scrollWidth == innerWidth`, 0 controles < 44 px; tras bajar 2000 px el buscador queda en `top: 88` (= borde inferior de la navegación), visible y sin taparse. | cumple (solo sin sesión; foco con teclado no medido) |

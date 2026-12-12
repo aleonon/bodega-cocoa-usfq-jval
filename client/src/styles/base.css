@@ -4,7 +4,10 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-html { -webkit-text-size-adjust: 100%; }
+/* El foco de teclado no queda tapado por la navegación fija (WCAG 2.4.11),
+   ni, en el catálogo, por el buscador fijo. */
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--sticky-top); }
+html:has([data-buscador-fijo]) { scroll-padding-top: calc(var(--sticky-top) + var(--search-bar-height)); }
 
 body {
   margin: 0;

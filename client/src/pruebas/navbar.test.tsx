@@ -31,8 +31,9 @@ describe('Navbar en móvil, solo con teclado', () => {
     await usuario.tab(); // botón Menú
     expect(boton).toHaveFocus();
     await usuario.tab(); // con el menú cerrado, salta los enlaces
-    // El foco sigue de largo: no entra a los enlaces ocultos del menú.
+    // El foco sigue de largo: no entra a los enlaces ocultos del menú; llega a la portada.
     expect(document.activeElement?.closest('nav')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Ver catálogo' })).toHaveFocus();
 
     await usuario.tab({ shift: true });
     expect(boton).toHaveFocus();

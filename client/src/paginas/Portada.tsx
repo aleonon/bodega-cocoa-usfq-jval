@@ -24,9 +24,9 @@ export function Portada() {
         <h1 id="titulo-portada" className={estilos.titulo}>Bodega COCOA</h1>
         <p className={estilos.lema}>Menos fricción. Más creación.</p>
         <p className={estilos.texto}>
-          La bodega de equipos audiovisuales de COCOA, en la USFQ. Si eres estudiante o profesor
-          autorizado, explora el catálogo, pide varios equipos en una sola solicitud y sigue su estado.
-          Cada solicitud la revisa y aprueba el personal de COCOA.
+          La bodega de equipos audiovisuales de COCOA, en la USFQ. Cualquiera puede explorar el
+          catálogo. Los estudiantes y profesores con cuenta habilitada piden varios equipos en una sola
+          solicitud y siguen su estado; el personal de COCOA la revisa y la aprueba o la rechaza completa.
         </p>
         <div className={estilos.acciones}>
           <Link className={clasesBoton('principal')} to="/catalogo">Ver catálogo</Link>
@@ -46,9 +46,11 @@ export function Portada() {
             {elegirMuestra(estado.datos).map((p) => (
               <li key={p.id}>
                 <Link className={estilos.tarjeta} to={`/catalogo/${p.slug}`}>
-                  <Imagen url={p.imagenUrl} nombre={p.nombre} />
+                  {/* Decorativa: el nombre del enlace ya es el del equipo */}
+                  <Imagen url={p.imagenUrl} nombre={p.nombre} decorativa />
                   <span className={estilos.nombre}>{p.nombre}</span>
-                  {p.categoria && <span className={estilos.categoria}>{p.categoria}</span>}
+                  {/* El espacio evita que el nombre accesible quede pegado: «Sony FX3Cámaras» */}
+                  {p.categoria && <>{' '}<span className={estilos.categoria}>{p.categoria}</span></>}
                 </Link>
               </li>
             ))}

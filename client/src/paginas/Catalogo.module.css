@@ -28,8 +28,6 @@
 }
 .barraBuscador .campo { max-width: var(--search-max); }
 
-/* Listas largas: el navegador se salta el trabajo de las tarjetas fuera de la vista. */
-.lista > li { content-visibility: auto; contain-intrinsic-size: auto var(--card-intrinsic-height); }
 .etiqueta { font-weight: var(--weight-semibold); }
 .campo { display: flex; gap: var(--space-2); }
 .entrada {

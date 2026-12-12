@@ -75,7 +75,7 @@ function abrir(url: string) {
   render(<RouterProvider router={router} />);
   return router;
 }
-const equipos = () => within(screen.getByRole('region', { name: 'Equipos' })).queryAllByRole('article');
+const equipos = () => within(screen.getByRole('region', { name: 'Equipos sueltos' })).queryAllByRole('article');
 const nombres = () => equipos().map((a) => within(a).getByRole('heading').textContent);
 
 describe('CA-2.1 · lista del catálogo sin cuenta', () => {
@@ -109,6 +109,12 @@ describe('CA-2.1 · lista del catálogo sin cuenta', () => {
   it('nunca muestra precios, costos ni series', async () => {
     abrir('/catalogo');
     await screen.findByText(/^\d+ equipos?$/); // lista cargada
+    expect(document.body.textContent).not.toMatch(/\$|precio|costo|serie|comprar/i);
+  });
+
+  it('tampoco en la sección de kits', async () => {
+    abrir('/catalogo?seccion=kits');
+    await screen.findByText(/^\d+ kits?$/);
     expect(document.body.textContent).not.toMatch(/\$|precio|costo|serie|comprar/i);
   });
 
@@ -214,7 +220,7 @@ describe('CA-2.5 · fichas de equipo y de kit', () => {
     expect(screen.getByText('Marca').nextElementSibling).toHaveTextContent('TASCAM');
     expect(screen.getByText('Modelo').nextElementSibling).toHaveTextContent('DR-40');
     expect(screen.getByText('9 unidades')).toBeInTheDocument();
-    expect(document.title).toBe('TASCAM DR-40 · Bodega COCOA');
+    await waitFor(() => expect(document.title).toBe('TASCAM DR-40 · Bodega COCOA')); // se fija en un efecto
   });
 
   it('la ficha del kit lista sus componentes (producto × cantidad) con enlace a cada uno', async () => {

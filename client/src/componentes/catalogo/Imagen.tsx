@@ -7,13 +7,15 @@ type Props = {
   nombre: string;
   /** true solo para la imagen principal visible al cargar (sin carga diferida). */
   prioritaria?: boolean;
+  /** Dentro de un enlace que ya nombra el equipo: alt vacío para no repetirlo. */
+  decorativa?: boolean;
 };
 
 /**
  * Foto con espacio reservado. Si no hay foto, o el archivo no carga (por ejemplo,
  * falta en el bucket), muestra el marcador «Fotografía pendiente».
  */
-export function Imagen({ url, nombre, prioritaria = false }: Props) {
+export function Imagen({ url, nombre, prioritaria = false, decorativa = false }: Props) {
   const [fallida, setFallida] = useState<string | null>(null);
   const mostrar = url && fallida !== url;
   return (
@@ -22,7 +24,7 @@ export function Imagen({ url, nombre, prioritaria = false }: Props) {
         <img
           className={estilos.foto}
           src={url}
-          alt={`Fotografía de ${nombre}`}
+          alt={decorativa ? '' : `Fotografía de ${nombre}`}
           width={400}
           height={300}
           loading={prioritaria ? 'eager' : 'lazy'}
@@ -30,7 +32,8 @@ export function Imagen({ url, nombre, prioritaria = false }: Props) {
           onError={() => setFallida(url)}
         />
       ) : (
-        <p className={estilos.pendiente} role="img" aria-label={`Fotografía pendiente de ${nombre}`}>
+        <p className={estilos.pendiente} role={decorativa ? undefined : 'img'}
+          aria-label={decorativa ? undefined : `Fotografía pendiente de ${nombre}`}>
           Fotografía pendiente
         </p>
       )}

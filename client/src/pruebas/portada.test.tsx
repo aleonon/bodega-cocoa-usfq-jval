@@ -68,7 +68,11 @@ describe('CA-6.1 · portada', () => {
     const tarjetas = await muestra().findAllByRole('link');
     expect(tarjetas).toHaveLength(6);
     expect(tarjetas[0]).toHaveAttribute('href', '/catalogo/p-2');
-    expect(within(tarjetas[0]!).getByRole('img', { name: 'Fotografía de Atomos Ninja' })).toHaveAttribute('loading', 'lazy');
+    // La foto es decorativa dentro del enlace (alt vacío): el nombre del enlace no repite el equipo.
+    const foto = tarjetas[0]!.querySelector('img')!;
+    expect(foto).toHaveAttribute('alt', '');
+    expect(foto).toHaveAttribute('loading', 'lazy');
+    expect(tarjetas[0]).toHaveAccessibleName('Atomos Ninja Cámaras');
     expect(within(tarjetas[0]!).getByText('Cámaras')).toBeInTheDocument();
   });
 

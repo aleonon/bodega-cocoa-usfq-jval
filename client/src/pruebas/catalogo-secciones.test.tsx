@@ -72,7 +72,7 @@ describe('CA-6.2 · secciones «Equipos sueltos» y «Kits»', () => {
     abrir('/catalogo?seccion=kits');
     expect(await screen.findByRole('tab', { name: /^Kits/ })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByRole('region', { name: 'Kits' })).toBeInTheDocument();
-    expect(screen.queryByRole('region', { name: 'Equipos' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Equipos sueltos' })).toBeNull();
   });
 
   it('en «Kits» no hay chips de categoría (los kits no tienen categoría)', async () => {
@@ -99,6 +99,11 @@ describe('CA-6.2 · secciones «Equipos sueltos» y «Kits»', () => {
     expect(screen.getByRole('link', { name: 'Quitar búsqueda' })).toHaveAttribute('href', '/catalogo?seccion=kits');
   });
 
+  it('«Quitar búsqueda» borra solo ?q= y conserva la categoría', async () => {
+    abrir('/catalogo?seccion=kits&q=zzz&categoria=camaras');
+    expect(await screen.findByRole('link', { name: 'Quitar búsqueda' })).toHaveAttribute('href', '/catalogo?seccion=kits&categoria=camaras');
+  });
+
   it('cargando y error con «Reintentar» en «Kits»', async () => {
     const usuario = userEvent.setup();
     let fallar!: () => void;
@@ -123,11 +128,12 @@ describe('CA-6.2 · secciones «Equipos sueltos» y «Kits»', () => {
 });
 
 describe('CA-6.5 · buscador fijo y lista', () => {
-  it('el buscador vive en una barra fija (sticky) y la lista usa content-visibility', async () => {
+  it('el buscador vive en la barra fija y la marca para que el foco no quede tapado (scroll-padding)', async () => {
     abrir();
     await screen.findByText('2 equipos');
     const barra = screen.getByRole('search');
     expect(barra.className).toMatch(/barraBuscador/);
-    expect(screen.getAllByRole('listitem').some((li) => li.parentElement?.className.match(/lista/))).toBe(true);
+    expect(barra).toHaveAttribute('data-buscador-fijo');
+    // jsdom no aplica sticky ni mide: la posición real se mide con scripts/revision-visual/medir.mjs.
   });
 });

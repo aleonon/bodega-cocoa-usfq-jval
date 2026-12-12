@@ -61,6 +61,12 @@ export function Catalogo() {
   const totalEquipos = estado.tipo === 'listo' ? ` (${estado.datos[0].length})` : '';
   const totalKits = kits.estado.tipo === 'listo' ? ` (${kits.estado.datos.length})` : '';
   const enKits = seccion === 'kits';
+  // «Quitar búsqueda» borra solo ?q= (se conservan la sección y la categoría).
+  const sinBusqueda = (() => {
+    const p = new URLSearchParams(parametros);
+    p.delete('q');
+    return `/catalogo?${p.toString()}`;
+  })();
 
   return (
     <div className={estilos.pagina}>
@@ -81,7 +87,7 @@ export function Catalogo() {
       >
         <div className={estilos.panel}>
           {/* Fijo bajo la navegación al hacer scroll (CA-6.5) */}
-          <form className={estilos.barraBuscador} role="search" onSubmit={(e) => e.preventDefault()}>
+          <form className={estilos.barraBuscador} role="search" data-buscador-fijo="" onSubmit={(e) => e.preventDefault()}>
             <label className={estilos.etiqueta} htmlFor="buscar-catalogo">{enKits ? 'Buscar kit' : 'Buscar equipo'}</label>
             <div className={estilos.campo}>
               <input
@@ -114,7 +120,7 @@ export function Catalogo() {
 
           {!enKits && (
             <section className={estilos.seccion} aria-labelledby="titulo-equipos">
-              <h2 id="titulo-equipos" className={estilos.subtitulo}>Equipos</h2>
+              <h2 id="titulo-equipos" className={estilos.subtitulo}>Equipos sueltos</h2>
               {estado.tipo === 'cargando' && <Esqueleto etiqueta="Cargando el catálogo…" lineas={6} />}
               {estado.tipo === 'error' && <MensajeError mensaje={estado.mensaje} onReintentar={reintentar} />}
               {estado.tipo === 'listo' && (
@@ -150,7 +156,7 @@ export function Catalogo() {
                   {kitsFiltrados.length === 0 ? (
                     <TarjetaVacia nivelTitulo={3}
                       titulo={kits.estado.datos.length === 0 ? 'Todavía no hay kits en el catálogo.' : 'No encontramos kits con esa búsqueda.'}
-                      accion={kits.estado.datos.length === 0 ? undefined : { texto: 'Quitar búsqueda', a: '/catalogo?seccion=kits' }} />
+                      accion={kits.estado.datos.length === 0 ? undefined : { texto: 'Quitar búsqueda', a: sinBusqueda } } />
                   ) : (
                     <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
                       {kitsFiltrados.map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
