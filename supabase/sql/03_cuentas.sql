@@ -526,7 +526,10 @@ begin
                    and p.user_type = 'administrador' and p.status = 'habilitado') then
     raise exception 'Solo un administrador de COCOA puede hacer esto.' using errcode = '42501';
   end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then
+  -- CA-8.6: cuenta solo caracteres visibles (btrim no quita tabuladores, saltos
+  -- de línea, espacios Unicode ni el espacio de ancho cero).
+  if char_length(regexp_replace(coalesce(p_reason, ''),
+       '[\s\u00a0\u1680\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]', '', 'g')) < 5 then
     raise exception 'Escribe un motivo de al menos 5 caracteres.' using errcode = '22023';
   end if;
   if char_length(btrim(p_reason)) > 500 then
