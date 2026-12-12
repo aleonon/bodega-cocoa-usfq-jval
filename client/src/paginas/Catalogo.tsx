@@ -1,7 +1,7 @@
 // Catálogo público (CA-2.1 a CA-2.5) con dos secciones (CA-6.2): «Equipos sueltos» y
 // «Kits». La sección activa, la búsqueda y la categoría viven en la URL. En el celular
 // el buscador queda fijo bajo la navegación (CA-6.5).
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { listarCategorias, listarKits, listarProductos } from '../api/catalogo';
 import { Esqueleto } from '../componentes/Esqueleto/Esqueleto';
@@ -9,9 +9,13 @@ import { MensajeError } from '../componentes/MensajeError/MensajeError';
 import { Pestanas } from '../componentes/Pestanas/Pestanas';
 import { TarjetaVacia } from '../componentes/TarjetaVacia/TarjetaVacia';
 import catalogo from '../componentes/catalogo/Catalogo.module.css';
+import { CalendarioCatalogo } from '../componentes/catalogo/CalendarioCatalogo';
+import type { DisponibilidadTarjeta } from '../componentes/catalogo/LineaDisponibilidad';
 import { TarjetaKit } from '../componentes/catalogo/TarjetaKit';
 import { TarjetaProducto } from '../componentes/catalogo/TarjetaProducto';
 import { useCarga } from '../estado/useCarga';
+import { useDisponibilidad } from '../estado/useDisponibilidad';
+import { errorDeRango, kitsDisponibles } from '../utils/disponibilidad';
 import { normalizar } from '../utils/texto';
 import estilos from './Catalogo.module.css';
 import { useTituloDocumento } from './useTituloDocumento';
@@ -26,21 +30,50 @@ export function Catalogo() {
   const q = parametros.get('q') ?? '';
   const categoria = parametros.get('categoria') ?? '';
   const seccion: Seccion = parametros.get('seccion') === 'kits' ? 'kits' : 'equipos';
+  const desde = parametros.get('desde');
+  const hasta = parametros.get('hasta');
+  const solo = parametros.get('solo') === '1';
+  const [ahora] = useState(() => Date.now());
   const { estado, reintentar } = useCarga(cargarProductos);
   // Los kits se cargan aparte: si fallan, los equipos siguen visibles.
   const kits = useCarga(listarKits);
 
   // Cambia un parámetro de la URL sin llenar el historial (se puede compartir y recargar).
   // Los demás parámetros (sección, búsqueda, categoría) se conservan.
-  function fijar(nombre: 'q' | 'categoria' | 'seccion', valor: string) {
+  function fijar(nombre: 'q' | 'categoria' | 'seccion' | 'solo', valor: string) {
+    fijarVarios({ [nombre]: valor });
+  }
+  function fijarVarios(cambios: Record<string, string>) {
     setParametros((p) => {
       const nuevos = new URLSearchParams(p);
-      if (valor) nuevos.set(nombre, valor); else nuevos.delete(nombre);
+      for (const [nombre, valor] of Object.entries(cambios)) {
+        if (valor) nuevos.set(nombre, valor); else nuevos.delete(nombre);
+      }
       return nuevos;
     }, { replace: true });
   }
 
   const termino = normalizar(q);
+
+  // Rango de la URL (?desde=&hasta=, ISO). Si no es válido no se consulta y el error
+  // se muestra junto a los campos.
+  const errorUrl = desde && hasta ? errorDeRango(desde, hasta, ahora) : null;
+  const rango = desde && hasta && !errorUrl ? { desde, hasta } : null;
+  // Ids a consultar: equipos + componentes de kits. Se espera a que ambas listas se
+  // resuelvan para hacer UNA sola consulta por rango.
+  const ids = useMemo(() => {
+    if (estado.tipo !== 'listo' || kits.estado.tipo === 'cargando') return null;
+    const lista = estado.datos[0].map((p) => p.id);
+    if (kits.estado.tipo === 'listo') for (const k of kits.estado.datos) for (const c of k.componentes) lista.push(c.productoId);
+    return lista;
+  }, [estado, kits.estado]);
+  const disp = useDisponibilidad(rango, ids);
+  const dispDe = (libres: number | null | undefined): DisponibilidadTarjeta | undefined =>
+    disp.estado.tipo === 'consultando' ? { estado: 'consultando' }
+      : disp.estado.tipo === 'listo' ? { estado: 'listo', libres: libres ?? null }
+        : undefined;
+  const libresMapa = disp.estado.tipo === 'listo' ? disp.estado.libres : null;
+  const filtrarSolo = solo && libresMapa !== null;
 
   const equipos = useMemo(() => {
     if (estado.tipo !== 'listo') return [];
@@ -48,15 +81,17 @@ export function Catalogo() {
     const nombreCategoria = categorias.find((c) => c.slug === categoria)?.nombre;
     return productos.filter((p) =>
       (!categoria || p.categoria === nombreCategoria) &&
-      (!termino || normalizar(`${p.nombre} ${p.marca ?? ''} ${p.categoria ?? ''}`).includes(termino)));
-  }, [estado, termino, categoria]);
+      (!termino || normalizar(`${p.nombre} ${p.marca ?? ''} ${p.categoria ?? ''}`).includes(termino)) &&
+      (!filtrarSolo || (libresMapa!.get(p.id) ?? 0) > 0));
+  }, [estado, termino, categoria, filtrarSolo, libresMapa]);
 
   // Los kits no tienen categoría: se busca en su nombre y en los de sus componentes.
   const kitsFiltrados = useMemo(() => {
     if (kits.estado.tipo !== 'listo') return [];
     return kits.estado.datos.filter((k) =>
-      !termino || normalizar(`${k.nombre} ${k.componentes.map((c) => c.nombre).join(' ')}`).includes(termino));
-  }, [kits.estado, termino]);
+      (!termino || normalizar(`${k.nombre} ${k.componentes.map((c) => c.nombre).join(' ')}`).includes(termino)) &&
+      (!filtrarSolo || (kitsDisponibles(k, libresMapa!) ?? 0) >= 1));
+  }, [kits.estado, termino, filtrarSolo, libresMapa]);
 
   const totalEquipos = estado.tipo === 'listo' ? ` (${estado.datos[0].length})` : '';
   const totalKits = kits.estado.tipo === 'listo' ? ` (${kits.estado.datos.length})` : '';
@@ -74,6 +109,16 @@ export function Catalogo() {
         <h1 className={estilos.titulo}>Catálogo</h1>
         <p className={estilos.bajada}>Encuentra el equipo para tu próximo proyecto.</p>
       </header>
+
+      <CalendarioCatalogo
+        desde={desde}
+        hasta={hasta}
+        errorUrl={errorUrl}
+        ahora={ahora}
+        estado={disp.estado}
+        reintentar={disp.reintentar}
+        alElegir={(d, h) => fijarVarios({ desde: d, hasta: h })}
+      />
 
       <Pestanas<Seccion>
         etiqueta="Secciones del catálogo"
@@ -100,6 +145,13 @@ export function Catalogo() {
               />
             </div>
           </form>
+
+          {libresMapa !== null && (
+            <div>
+              <button type="button" className={catalogo.chip} aria-pressed={solo}
+                onClick={() => fijar('solo', solo ? '' : '1')}>Solo disponibles</button>
+            </div>
+          )}
 
           {!enKits && estado.tipo === 'listo' && (
             <nav aria-label="Categorías">
@@ -133,7 +185,9 @@ export function Catalogo() {
                       accion={{ texto: 'Quitar filtros', a: '/catalogo' }} />
                   ) : (
                     <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
-                      {equipos.map((p) => <li key={p.id}><TarjetaProducto producto={p} /></li>)}
+                      {equipos.map((p) => (
+                        <li key={p.id}><TarjetaProducto producto={p} disponibilidad={dispDe(libresMapa?.get(p.id))} /></li>
+                      ))}
                     </ul>
                   )}
                 </>
@@ -159,7 +213,9 @@ export function Catalogo() {
                       accion={kits.estado.datos.length === 0 ? undefined : { texto: 'Quitar búsqueda', a: sinBusqueda } } />
                   ) : (
                     <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
-                      {kitsFiltrados.map((k) => <li key={k.id}><TarjetaKit kit={k} /></li>)}
+                      {kitsFiltrados.map((k) => (
+                        <li key={k.id}><TarjetaKit kit={k} disponibilidad={dispDe(libresMapa ? kitsDisponibles(k, libresMapa) : null)} /></li>
+                      ))}
                     </ul>
                   )}
                 </>

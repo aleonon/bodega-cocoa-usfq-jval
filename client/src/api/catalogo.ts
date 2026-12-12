@@ -154,3 +154,45 @@ export async function obtenerKit(slug: string): Promise<Kit | null> {
   }
   return aKit(fila, slugs);
 }
+
+// ---------------------------------------------------------------------
+// Disponibilidad por fechas (CA-6.3). get_availability solo la ejecuta
+// `authenticated` con cuenta habilitada (04_reservas.sql: exigir_habilitado y
+// GRANT solo a authenticated). Sin sesión la interfaz ni siquiera la llama.
+// ---------------------------------------------------------------------
+
+export type MotivoErrorDisponibilidad = 'sesion' | 'cuenta' | 'otro';
+
+/** Error de disponibilidad con el motivo, para mostrar el aviso adecuado. */
+export class ErrorDisponibilidad extends ErrorCatalogo {
+  constructor(mensaje: string, readonly motivo: MotivoErrorDisponibilidad) {
+    super(mensaje);
+  }
+}
+
+const MENSAJE_DISPONIBILIDAD = 'No pudimos consultar la disponibilidad. Revisa tu conexión e inténtalo de nuevo.';
+
+/**
+ * Unidades libres por producto en la ventana [desde, hasta). UNA sola llamada para
+ * todos los ids (la función acepta hasta 200). Devuelve productoId → unidades libres.
+ */
+export async function consultarDisponibilidad(ids: number[], desde: string, hasta: string): Promise<Map<number, number>> {
+  let respuesta: { data: { product_id: number; free_units: number }[] | null; error: { message?: string; code?: string } | null };
+  try {
+    respuesta = await supabase.rpc('get_availability', { p_product_ids: ids, p_start: desde, p_end: hasta });
+  } catch {
+    throw new ErrorDisponibilidad(MENSAJE_DISPONIBILIDAD, 'otro');
+  }
+  if (respuesta.error) {
+    const { message = '', code } = respuesta.error;
+    if (import.meta.env.DEV) console.error(respuesta.error);
+    if (/permission denied|JWT|Necesitas iniciar sesión/i.test(message)) {
+      throw new ErrorDisponibilidad('Inicia sesión para ver la disponibilidad por fechas.', 'sesion');
+    }
+    // Mensajes propios de exigir_habilitado (cuenta pendiente, sin verificar, no habilitada).
+    if (code === '42501' && /^Tu cuenta|^Verifica tu correo/.test(message)) throw new ErrorDisponibilidad(message, 'cuenta');
+    if (code === '22023' && message && !/invalid input|violates/i.test(message)) throw new ErrorDisponibilidad(message, 'otro');
+    throw new ErrorDisponibilidad(MENSAJE_DISPONIBILIDAD, 'otro');
+  }
+  return new Map((respuesta.data ?? []).map((f) => [f.product_id, f.free_units]));
+}

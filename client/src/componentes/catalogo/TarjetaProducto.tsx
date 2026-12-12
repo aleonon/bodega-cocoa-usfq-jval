@@ -5,8 +5,9 @@ import { clasesBoton } from '../Boton/clasesBoton';
 import { BotonAgregar } from './BotonAgregar';
 import estilos from './Catalogo.module.css';
 import { Imagen } from './Imagen';
+import { LineaDisponibilidad, type DisponibilidadTarjeta } from './LineaDisponibilidad';
 
-export function TarjetaProducto({ producto }: { producto: Producto }) {
+export function TarjetaProducto({ producto, disponibilidad }: { producto: Producto; disponibilidad?: DisponibilidadTarjeta }) {
   return (
     <article className={estilos.tarjeta}>
       <Imagen url={producto.imagenUrl} nombre={producto.nombre} />
@@ -17,6 +18,7 @@ export function TarjetaProducto({ producto }: { producto: Producto }) {
         {producto.categoria && <span>{producto.categoria}</span>}
         <span>{unidades(producto.unidades)}</span>
       </p>
+      <LineaDisponibilidad disponibilidad={disponibilidad} />
       <div className={estilos.acciones}>
         <Link className={clasesBoton('secundario')} to={`/catalogo/${producto.slug}`}
           aria-label={`Ver equipo: ${producto.nombre}`}>

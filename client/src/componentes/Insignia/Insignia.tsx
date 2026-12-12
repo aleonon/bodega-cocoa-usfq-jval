@@ -10,8 +10,10 @@ const ICONOS: Record<Tono, string> = {
   neutro: 'M7.5 12h9',
 };
 
-export function Insignia({ estado }: { estado: EstadoInsignia }) {
-  const { texto, tono } = ESTADOS[estado];
+/** `texto` reemplaza el rótulo (p. ej. «Disponible (3)») sin cambiar el tono ni la forma. */
+export function Insignia({ estado, texto: textoPropio }: { estado: EstadoInsignia; texto?: string }) {
+  const { texto: rotulo, tono } = ESTADOS[estado];
+  const texto = textoPropio ?? rotulo;
   return (
     <span className={`${estilos.insignia} ${estilos[tono]}`}>
       <svg className={estilos.icono} viewBox="0 0 24 24" aria-hidden="true" focusable="false"
