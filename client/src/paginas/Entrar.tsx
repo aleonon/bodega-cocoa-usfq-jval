@@ -20,7 +20,8 @@ const mensajeDe = (e: unknown, porDefecto: string) =>
 export function Entrar() {
   useTituloDocumento('Entrar');
   const [parametros] = useSearchParams();
-  const destino = rutaSegura(parametros.get('volver'));
+  // Sin ?volver= o con uno inseguro, quien entra va al catálogo (CA-1.2).
+  const destino = rutaSegura(parametros.get('volver'), '/catalogo');
   const { usuario, perfil, cargando, recargarPerfil } = useSesion();
 
   const [paso, setPaso] = useState<'correo' | 'codigo'>('correo');
@@ -85,6 +86,15 @@ export function Entrar() {
         </div>
       );
     }
+    // CA-1.6: una cuenta rechazada o deshabilitada ve su motivo ANTES que cualquier formulario.
+    if (perfil.estado === 'rechazado' || perfil.estado === 'deshabilitado') {
+      return (
+        <div className={paginas.pagina}>
+          <h1 className={paginas.titulo}>Tu cuenta</h1>
+          <EstadoCuenta perfil={perfil} />
+        </div>
+      );
+    }
     if (!perfil.nombre?.trim()) {
       return (
         <div className={paginas.pagina}>
@@ -97,7 +107,7 @@ export function Entrar() {
     return (
       <div className={paginas.pagina}>
         <h1 className={paginas.titulo}>Tu cuenta</h1>
-        <EstadoCuenta perfil={perfil} />
+        <EstadoCuenta perfil={perfil} alActualizar={recargarPerfil} />
       </div>
     );
   }
