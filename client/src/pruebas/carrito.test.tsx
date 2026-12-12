@@ -451,6 +451,22 @@ describe('/mis-solicitudes', () => {
     expect(document.title).toBe('Mis solicitudes · Bodega COCOA');
   });
 
+  it('CA-7.2: cada solicitud dice cuándo se envió, en hora de Ecuador y 24 h, además de la ventana', async () => {
+    vi.mocked(solicitudes.listarMisSolicitudes).mockResolvedValue([
+      { id: 43, estado: 'en_prestamo', ...CON_VENTANA, proposito: null, motivoRechazo: null,
+        creadaEn: '2026-12-12T19:35:00Z', items: [{ productoId: 2, nombre: 'Tascam DR-40', cantidad: 1 }] },
+    ]);
+    abrir('/mis-solicitudes');
+    const tarjeta = (await screen.findByRole('heading', { name: 'Solicitud #43' })).closest('article') as HTMLElement;
+    const enviada = within(tarjeta).getByText(/^Enviada el/);
+    expect(enviada).toHaveTextContent('Enviada el 12 dic 2026, 14:35');
+    expect(enviada.querySelector('time')).toHaveAttribute('dateTime', '2026-12-12T19:35:00Z');
+    expect(within(tarjeta).getByText(/Retiro: .* · 10:00/)).toBeInTheDocument();
+    expect(within(tarjeta).getByText(/Devolución: .* · 12:00/)).toBeInTheDocument();
+    expect(within(tarjeta).getByText('En préstamo')).toBeInTheDocument();
+    expect(tarjeta).not.toHaveTextContent('en_prestamo');
+  });
+
   it('vacío y error recuperable', async () => {
     vi.mocked(solicitudes.listarMisSolicitudes)
       .mockRejectedValueOnce(new solicitudes.ErrorSolicitudes('No pudimos cargar tus solicitudes. Revisa tu conexión e inténtalo de nuevo.'))

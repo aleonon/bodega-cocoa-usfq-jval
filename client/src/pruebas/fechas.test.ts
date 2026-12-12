@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fechaCompleta, fechaCorta, hora, rangoHoras } from '../utils/fechas';
+import { fechaCompleta, fechaCorta, fechaHoraEnvio, hora, rangoHoras } from '../utils/fechas';
 
 // 2026-11-24 13:30 UTC = martes 24 nov, 08:30 en Ecuador (UTC−5).
 const inicio = '2026-11-24T13:30:00Z';
@@ -20,4 +20,12 @@ describe('fechas en America/Guayaquil', () => {
     expect(hora('2026-11-25T03:00:00Z')).toBe('22:00');
   });
   it('acepta objetos Date', () => expect(hora(new Date(Date.UTC(2026, 11, 2, 22, 0)))).toBe('17:00'));
+});
+
+describe('CA-7.2: fecha y hora de envío en America/Guayaquil', () => {
+  it('«12 dic 2026, 14:35» (19:35 UTC)', () => expect(fechaHoraEnvio('2026-12-12T19:35:00Z')).toBe('12 dic 2026, 14:35'));
+  it('24 h y cambio de día con la zona de Ecuador: 04:05 UTC del 3 ene → «2 ene 2026, 23:05»', () =>
+    expect(fechaHoraEnvio('2026-01-03T04:05:00Z')).toBe('2 ene 2026, 23:05'));
+  it('medianoche en Ecuador: «1 sept 2026, 00:00» o «1 sep 2026, 00:00»', () =>
+    expect(fechaHoraEnvio('2026-09-01T05:00:00Z')).toMatch(/^1 sept? 2026, 00:00$/));
 });

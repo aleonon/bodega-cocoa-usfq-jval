@@ -25,6 +25,12 @@ export function fechaCompleta(valor: Entrada): string {
   return `${p('day')} de ${p('month')} de ${p('year')}`;
 }
 
+/** «12 dic 2026, 14:35»: cuándo se envió una solicitud (CA-7.2). */
+export function fechaHoraEnvio(valor: Entrada): string {
+  const p = partes(valor, { day: 'numeric', month: 'short', year: 'numeric' });
+  return `${p('day')} ${p('month').toLowerCase()} ${p('year')}, ${hora(valor)}`;
+}
+
 /** «08:30» (24 h) */
 export function hora(valor: Entrada): string {
   const p = partes(valor, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });

@@ -1,5 +1,5 @@
 import type { Solicitud } from '../../api/solicitudes';
-import { fechaCompleta, fechaHora } from '../../utils/fechas';
+import { fechaHora, fechaHoraEnvio } from '../../utils/fechas';
 import { Insignia } from '../Insignia/Insignia';
 import { ESTADOS, type EstadoInsignia } from '../Insignia/estados';
 import estilos from './Solicitudes.module.css';
@@ -28,7 +28,9 @@ export function TarjetaSolicitud({ solicitud: s }: { solicitud: Solicitud }) {
         {s.estado === 'rechazada' && s.motivoRechazo && (
           <p className={estilos.motivo}><span className={estilos.etiqueta}>Motivo del rechazo:</span> {s.motivoRechazo}</p>
         )}
-        <p className={estilos.enviada}>Enviada el {fechaCompleta(s.creadaEn)}</p>
+        <p className={estilos.enviada}>
+          Enviada el <time dateTime={s.creadaEn}>{fechaHoraEnvio(s.creadaEn)}</time>
+        </p>
       </article>
     </li>
   );
