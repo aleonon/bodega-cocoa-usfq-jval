@@ -3,7 +3,7 @@
 // a validar la base (approve_account / reject_account).
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
-  aprobarCuenta, ErrorCuentasAdmin, listarCuentas, rechazarCuenta,
+  aprobarCuenta, ErrorCuentasAdmin, listarCuentas, MENSAJE_YA_REVISADA, rechazarCuenta,
   type CuentaAdmin, type EstadoCuentaAdmin, type TipoCuenta,
 } from '../../api/cuentasAdmin';
 import { Boton } from '../../componentes/Boton/Boton';
@@ -92,21 +92,37 @@ export function PestanaCuentas({ alCambiar }: Props) {
   async function actuar(id: string, accion: () => Promise<void>, textoExito: string): Promise<boolean> {
     if (enCurso.current) return false;
     enCurso.current = true;
+    const pedidoInicial = pedido.current; // si la lista cambió (otro chip), no se toca
     setOcupado(id);
     setResultado(null);
     try {
       await accion();
+      alCambiar?.();
+      if (pedido.current !== pedidoInicial) return true;
       setCarga((c) => (c.tipo === 'listo' ? { tipo: 'listo', cuentas: c.cuentas.filter((x) => x.id !== id) } : c));
       setRechazando(null);
       setResultado({ tono: 'exito', texto: textoExito });
-      alCambiar?.();
       return true;
     } catch (e) {
+      if (pedido.current !== pedidoInicial) return false;
       setResultado({ tono: 'error', texto: mensajeDe(e) });
+      // Otro administrador ya la revisó: la tarjeta está desactualizada, se recarga la lista.
+      if (e instanceof ErrorCuentasAdmin && e.message === MENSAJE_YA_REVISADA) void recargarSinBorrarAviso();
       return false;
     } finally {
       enCurso.current = false;
       setOcupado(null);
+    }
+  }
+
+  /** Recarga la lista sin esqueleto (para no perder el aviso que acaba de mostrarse). */
+  async function recargarSinBorrarAviso() {
+    const n = ++pedido.current;
+    try {
+      const cuentas = await listarCuentas(filtro);
+      if (n === pedido.current) setCarga({ tipo: 'listo', cuentas });
+    } catch {
+      /* la lista anterior sigue a la vista; el aviso ya explica la situación */
     }
   }
 
@@ -119,7 +135,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
       <ul className={catalogo.chips} aria-label="Filtrar cuentas por estado">
         {FILTROS.map((f) => (
           <li key={f.estado}>
-            <button type="button" className={catalogo.chip} aria-pressed={filtro === f.estado} onClick={() => elegir(f.estado)}>
+            <button type="button" className={catalogo.chip} aria-pressed={filtro === f.estado} onClick={() => elegir(f.estado)}
+              disabled={ocupado !== null}>
               {f.texto}
             </button>
           </li>
@@ -171,29 +188,7 @@ type PropsTarjeta = {
 
 function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo, alCancelarRechazo, alAprobar, alRechazar }: PropsTarjeta) {
   const id = useId();
-  const [motivo, setMotivo] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const campo = useRef<HTMLTextAreaElement>(null);
   const nombre = cuenta.nombre?.trim() || 'Sin nombre';
-
-  useEffect(() => { if (rechazando) campo.current?.focus(); }, [rechazando]);
-
-  async function confirmarRechazo(evento: FormEvent) {
-    evento.preventDefault();
-    const n = largoMotivo(motivo);
-    if (n < MOTIVO_MIN) {
-      setError(`Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`);
-      campo.current?.focus();
-      return;
-    }
-    if (n > MOTIVO_MAX) {
-      setError(`El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`);
-      campo.current?.focus();
-      return;
-    }
-    setError(null);
-    if (await alRechazar(motivo)) setMotivo('');
-  }
 
   return (
     <article className={estilos.tarjeta} aria-labelledby={`${id}-nombre`}>
@@ -213,7 +208,7 @@ function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo,
       {cuenta.estado === 'pendiente' && !rechazando && (
         <div className={formulario.acciones}>
           <Boton onClick={() => void alAprobar()} cargando={ocupada} textoCargando="Aprobando…" disabled={bloqueada}
-            aria-label={`Aprobar la cuenta de ${nombre}`}>
+            aria-label={ocupada ? `Aprobando la cuenta de ${nombre}` : `Aprobar la cuenta de ${nombre}`}>
             Aprobar
           </Boton>
           <Boton variante="secundario" onClick={alAbrirRechazo} disabled={ocupada || bloqueada}
@@ -224,24 +219,60 @@ function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo,
       )}
 
       {cuenta.estado === 'pendiente' && rechazando && (
-        <form className={formulario.campo} onSubmit={confirmarRechazo} noValidate>
-          <label className={formulario.etiqueta} htmlFor={`${id}-motivo`}>Motivo del rechazo</label>
-          <textarea id={`${id}-motivo`} ref={campo} className={formulario.entrada} rows={3} value={motivo}
-            aria-invalid={error ? true : undefined}
-            aria-describedby={`${id}-contador${error ? ` ${id}-error` : ''}`}
-            onChange={(e) => { setMotivo(e.target.value); if (error) setError(null); }} />
-          <p id={`${id}-contador`} className={formulario.ayuda}>
-            {largoMotivo(motivo)}/{MOTIVO_MAX} · La persona lo verá al ingresar. Mínimo {MOTIVO_MIN} caracteres.
-          </p>
-          {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
-          <div className={formulario.acciones}>
-            <Boton type="submit" cargando={ocupada} textoCargando="Rechazando…" disabled={bloqueada}>Confirmar rechazo</Boton>
-            <Boton variante="secundario" onClick={() => { setMotivo(''); setError(null); alCancelarRechazo(); }} disabled={ocupada}>
-              Cancelar
-            </Boton>
-          </div>
-        </form>
+        <FormularioRechazo ocupada={ocupada} bloqueada={bloqueada} alCancelar={alCancelarRechazo} alRechazar={alRechazar} />
       )}
     </article>
+  );
+}
+
+type PropsFormulario = {
+  ocupada: boolean;
+  bloqueada: boolean;
+  alCancelar: () => void;
+  alRechazar: (motivo: string) => Promise<boolean>;
+};
+
+/** Motivo del rechazo dentro de la tarjeta (sin modal). Se monta al abrirlo: al cerrarse, su texto se descarta. */
+function FormularioRechazo({ ocupada, bloqueada, alCancelar, alRechazar }: PropsFormulario) {
+  const id = useId();
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => { campo.current?.focus(); }, []);
+
+  async function confirmar(evento: FormEvent) {
+    evento.preventDefault();
+    const n = largoMotivo(motivo);
+    if (n < MOTIVO_MIN) {
+      setError(`Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`);
+      campo.current?.focus();
+      return;
+    }
+    if (n > MOTIVO_MAX) {
+      setError(`El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`);
+      campo.current?.focus();
+      return;
+    }
+    setError(null);
+    await alRechazar(motivo);
+  }
+
+  return (
+    <form className={formulario.campo} onSubmit={confirmar} noValidate>
+      <label className={formulario.etiqueta} htmlFor={`${id}-motivo`}>Motivo del rechazo</label>
+      <textarea id={`${id}-motivo`} ref={campo} className={formulario.entrada} rows={3} value={motivo}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={`${id}-contador${error ? ` ${id}-error` : ''}`}
+        onChange={(e) => { setMotivo(e.target.value); if (error) setError(null); }} />
+      <p id={`${id}-contador`} className={formulario.ayuda}>
+        {largoMotivo(motivo)}/{MOTIVO_MAX} · La persona lo verá al ingresar. Mínimo {MOTIVO_MIN} caracteres.
+      </p>
+      {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
+      <div className={formulario.acciones}>
+        <Boton type="submit" cargando={ocupada} textoCargando="Rechazando…" disabled={bloqueada}>Confirmar rechazo</Boton>
+        <Boton variante="secundario" onClick={alCancelar} disabled={ocupada}>Cancelar</Boton>
+      </div>
+    </form>
   );
 }

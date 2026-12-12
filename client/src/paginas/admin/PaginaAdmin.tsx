@@ -71,7 +71,7 @@ export function PaginaAdmin() {
             role="tab"
             id={`pestana-${p}`}
             aria-selected={activa === p}
-            aria-controls={`panel-${p}`}
+            aria-controls={activa === p ? `panel-${p}` : undefined}
             tabIndex={activa === p ? 0 : -1}
             className={estilos.pestana}
             onClick={() => elegir(p)}
@@ -81,7 +81,8 @@ export function PaginaAdmin() {
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={`panel-${activa}`} aria-labelledby={`pestana-${activa}`} tabIndex={0} className={estilos.panel}>
+      {/* Sin tabIndex: el panel empieza con chips y botones enfocables (patrón APG). */}
+      <div role="tabpanel" id={`panel-${activa}`} aria-labelledby={`pestana-${activa}`}>
         {activa === 'cuentas' ? <PestanaCuentas alCambiar={recontar} /> : <PestanaSolicitudes />}
       </div>
     </div>

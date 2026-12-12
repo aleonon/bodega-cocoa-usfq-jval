@@ -26,4 +26,3 @@
 .pestana:hover { color: var(--color-coal); }
 /* La pestaña activa cambia de color Y lleva una línea inferior (no solo color, DESIGN.md §9) */
 .pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-coal); }
-.panel:focus-visible { outline-offset: var(--space-2); }

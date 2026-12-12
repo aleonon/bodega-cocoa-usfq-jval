@@ -23,10 +23,12 @@ export class ErrorCuentasAdmin extends Error {
 }
 
 export const MENSAJE_SIN_PERMISO = 'No tienes permiso para esta acción.';
+export const MENSAJE_YA_REVISADA = 'Esta cuenta ya fue revisada. Actualizamos la lista.';
 const MENSAJE_LISTA = 'No pudimos cargar las cuentas. Revisa tu conexión e inténtalo de nuevo.';
 const MENSAJE_ACCION = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
 // Mensajes propios de 03_cuentas.sql que sí se muestran tal cual.
 const PROPIA_CUENTA = 'No puedes cambiar el estado de tu propia cuenta.';
+const SIN_SESION = 'Necesitas iniciar sesión.';
 const CODIGOS_PROPIOS = new Set(['22023', 'P0002']);
 
 const COLUMNAS = 'id, email, full_name, user_type, status, rejection_reason, created_at';
@@ -45,6 +47,9 @@ function traducir(error: ErrorBase, porDefecto: string): ErrorCuentasAdmin {
   registrar(error);
   const mensaje = error.message ?? '';
   if (mensaje.startsWith(PROPIA_CUENTA)) return new ErrorCuentasAdmin(PROPIA_CUENTA);
+  if (mensaje.startsWith(SIN_SESION)) return new ErrorCuentasAdmin('Tu sesión venció. Vuelve a entrar.');
+  // «La cuenta está «habilitado» y no puede pasar a…»: otro administrador ya la revisó.
+  if (error.code === '22023' && mensaje.startsWith('La cuenta está')) return new ErrorCuentasAdmin(MENSAJE_YA_REVISADA);
   if (error.code === '42501' || /permission denied|Solo un administrador/i.test(mensaje)) {
     return new ErrorCuentasAdmin(MENSAJE_SIN_PERMISO);
   }
