@@ -1,8 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { createMemoryRouter, RouterProvider } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { rutas } from '../rutas';
+
+// «/» es la portada real: su API se simula para no salir a la red.
+vi.mock('../api/catalogo', async (original) => {
+  const real = await original<typeof import('../api/catalogo')>();
+  return { ...real, listarProductos: vi.fn(async () => []) };
+});
 import { fijarEscritorio } from './configuracion';
 
 async function renderizar() {
@@ -25,7 +31,7 @@ describe('Navbar en móvil, solo con teclado', () => {
     await usuario.tab(); // botón Menú
     expect(boton).toHaveFocus();
     await usuario.tab(); // con el menú cerrado, salta los enlaces
-    expect(screen.getByRole('main')).not.toContainElement(document.activeElement as HTMLElement | null);
+    // El foco sigue de largo: no entra a los enlaces ocultos del menú.
     expect(document.activeElement?.closest('nav')).toBeNull();
 
     await usuario.tab({ shift: true });

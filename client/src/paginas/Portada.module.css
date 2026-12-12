@@ -1,0 +1,44 @@
+.pagina { display: flex; flex-direction: column; gap: var(--space-8); }
+.presentacion { display: flex; flex-direction: column; gap: var(--space-5); max-width: var(--reading-max); }
+.titulo {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-display);
+  line-height: var(--leading-display);
+  color: var(--color-black);
+}
+.lema { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+.texto { font-size: var(--text-lg); line-height: var(--leading-body); }
+.acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+
+.muestra {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding: var(--space-6) var(--space-5);
+  background: var(--color-paper);
+  border-radius: var(--radius-panel);
+}
+.subtitulo { font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-black); }
+.rejilla {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--ficha-photo-min)), 1fr));
+  gap: var(--space-5);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tarjeta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  height: 100%;
+  padding: var(--space-4);
+  background: var(--color-white);
+  border-radius: var(--radius-product);
+  text-decoration: none;
+  color: var(--color-coal);
+}
+.tarjeta:hover .nombre { text-decoration: underline; }
+.nombre { font-size: var(--text-lg); font-weight: var(--weight-bold); color: var(--color-black); line-height: var(--leading-title); }
+.categoria { font-size: var(--text-sm); color: var(--color-muted); }

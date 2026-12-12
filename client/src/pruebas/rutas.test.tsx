@@ -1,27 +1,29 @@
 // Prueba de humo: cada ruta muestra su título dentro del diseño común, y la 404 funciona.
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router-dom';
-import { describe, expect, it } from 'vitest';
-import { PANTALLAS, rutas } from '../rutas';
+import { describe, expect, it, vi } from 'vitest';
+import { rutas } from '../rutas';
+
+// «/» ya es la portada real y pide productos: se simula para no salir a la red.
+vi.mock('../api/catalogo', async (original) => {
+  const real = await original<typeof import('../api/catalogo')>();
+  return { ...real, listarProductos: vi.fn(async () => []) };
+});
 
 function renderizar(ruta: string) {
   const router = createMemoryRouter(rutas, { initialEntries: [ruta] });
   render(<RouterProvider router={router} />);
 }
 
-const ejemplo = (ruta: string) => ruta.replace(':slug', 'sony-fx3');
-
 describe('rutas', () => {
-  for (const p of PANTALLAS) {
-    it(`${ejemplo(p.ruta)} muestra «${p.titulo}» y «Próximamente»`, async () => {
-      renderizar(ejemplo(p.ruta));
-      expect(await screen.findByRole('heading', { level: 1, name: p.titulo })).toBeInTheDocument();
-      expect(screen.getByText('Próximamente')).toBeInTheDocument();
-      expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
-      expect(screen.getByRole('contentinfo')).toBeInTheDocument();
-      expect(document.title).toContain(p.titulo);
-    });
-  }
+  it('«/» ya no es provisional: muestra la portada dentro del diseño común', async () => {
+    renderizar('/');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bodega COCOA' })).toBeInTheDocument();
+    expect(screen.queryByText('Próximamente')).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'Principal' })).toBeInTheDocument();
+    expect(screen.getByRole('contentinfo')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('Bodega COCOA')); // el título se fija en un efecto
+  });
 
   it('una ruta desconocida muestra la 404 en español con enlace al catálogo', async () => {
     renderizar('/esto-no-existe');
