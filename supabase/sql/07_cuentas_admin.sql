@@ -13,7 +13,12 @@
 --   3. Permisos.
 --
 --  El aviso «COCOA creó tu cuenta» usa kind = 'account_approved' con
---  payload.asunto (no se agrega un kind nuevo: la restricción de email_outbox es de 04).
+--  payload.asunto y payload.origen = 'preautorizacion' (sin profile_id si la persona
+--  aún no tiene cuenta). No se agrega un kind nuevo porque la restricción
+--  email_outbox_kind_check la redefine 04 (la tabla es de 03): si 07 la cambiara y
+--  luego se volviera a pegar 04, fallaría. CONTRATO DEL EMISOR: si
+--  payload.origen = 'preautorizacion', usar payload.asunto y no la plantilla de
+--  «cuenta aprobada».
 -- =====================================================================
 
 begin;
@@ -47,14 +52,24 @@ create policy "administrador: leer preautorizaciones" on public.preauthorized_em
   for select to authenticated using ((select private.is_admin()));
 
 -- Quita espacios, tabuladores y saltos de línea de los extremos (CA-8.6).
+-- También el espacio sin quiebre (U+00A0), igual que .trim() en el cliente.
 create or replace function private.recortar(p_texto text)
 returns text
 language sql
 immutable
 set search_path = ''
 as $$
-  select nullif(regexp_replace(coalesce(p_texto, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
+  select nullif(regexp_replace(coalesce(p_texto, ''), '^[[:space:]' || chr(160) || ']+|[[:space:]' || chr(160) || ']+$', '', 'g'), '');
 $$;
+
+-- Nombre nunca en blanco, ni por un insert directo (la tabla puede existir de antes).
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'preauthorized_emails_nombre_no_vacio') then
+    alter table public.preauthorized_emails add constraint preauthorized_emails_nombre_no_vacio
+      check (private.recortar(full_name) is not null);
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 2. RPC del administrador
@@ -75,6 +90,7 @@ declare
   v_perfil public.profiles%rowtype;
   v_pre    public.preauthorized_emails%rowtype;
   v_con_perfil boolean;
+  v_filas      integer;
 begin
   if v_actor is null then
     raise exception 'Necesitas iniciar sesión.' using errcode = '42501';
@@ -90,6 +106,10 @@ begin
   end if;
   if v_nombre is null then
     raise exception 'Escribe el nombre de la persona.' using errcode = '22023';
+  end if;
+  -- Los administradores se cargan en admin_emails (03b/05), no por aquí.
+  if exists (select 1 from public.admin_emails a where a.email = v_correo) then
+    raise exception 'Ese correo es de un administrador: no hace falta crearle una cuenta.' using errcode = '22023';
   end if;
   if char_length(v_nombre) > 120 then
     raise exception 'El nombre no puede pasar de 120 caracteres.' using errcode = '22023';
@@ -111,12 +131,18 @@ begin
       using errcode = '22023';
   end if;
 
-  -- Preautorización nueva o reactivada (si antes se revocó o se usó).
+  -- Preautorización nueva o reactivada (solo si la anterior se revocó o se usó). Si otro
+  -- administrador la acaba de crear en paralelo, el WHERE no actualiza nada y se avisa.
   insert into public.preauthorized_emails (email, full_name, created_by, created_at, used_at, revoked_at)
   values (v_correo, v_nombre, v_actor, now(), null, null)
   on conflict (email) do update
      set full_name = excluded.full_name, created_by = excluded.created_by,
-         created_at = excluded.created_at, used_at = null, revoked_at = null;
+         created_at = excluded.created_at, used_at = null, revoked_at = null
+   where public.preauthorized_emails.used_at is not null or public.preauthorized_emails.revoked_at is not null;
+  get diagnostics v_filas = row_count;
+  if v_filas = 0 then
+    raise exception 'Ese correo ya está preautorizado y espera su primer ingreso.' using errcode = '22023';
+  end if;
 
   insert into public.audit_log (actor_id, action, target_table, target_id, details)
   values (v_actor, 'admin_create_account', 'preauthorized_emails', v_correo,

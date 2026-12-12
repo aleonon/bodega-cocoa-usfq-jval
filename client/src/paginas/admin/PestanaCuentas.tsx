@@ -57,6 +57,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
   const [creando, setCreando] = useState(false);
   // Sube al crear una cuenta: vuelve a montar la lista activa con los datos nuevos.
   const [version, setVersion] = useState(0);
+  const botonCrear = useRef<HTMLButtonElement>(null);
   const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' });
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -152,10 +153,11 @@ export function PestanaCuentas({ alCambiar }: Props) {
       <h2 id="titulo-cuentas-admin" className={formulario.subtitulo}>Cuentas</h2>
 
       {creando ? (
-        <FormularioCrearCuenta alCrear={alCrear} alCancelar={() => setCreando(false)} />
+        <FormularioCrearCuenta alCrear={alCrear}
+          alCancelar={() => { setCreando(false); setTimeout(() => botonCrear.current?.focus(), 0); }} />
       ) : (
         <div>
-          <Boton variante="secundario" onClick={() => { setResultado(null); setCreando(true); }} disabled={ocupado !== null}>
+          <Boton ref={botonCrear} variante="secundario" onClick={() => { setResultado(null); setCreando(true); }} disabled={ocupado !== null}>
             Crear cuenta
           </Boton>
         </div>

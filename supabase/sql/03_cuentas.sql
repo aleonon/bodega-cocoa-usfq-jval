@@ -219,8 +219,9 @@ begin
   -- para este correo y sigue vigente (ni usada ni revocada), la cuenta nace habilitada
   -- con el nombre dado. Misma regla anti «toma previa» que la del administrador: solo
   -- cuentas SIN contraseña. La tabla es del 07: con to_regclass y EXECUTE, si el 07 no
-  -- está aplicado este script se comporta exactamente como antes. La promoción a
-  -- administrador (abajo) va primero y no cambia.
+  -- está aplicado este script se comporta exactamente como antes. Un correo de
+  -- admin_emails nunca entra aquí (lo excluye el NOT EXISTS): sigue por la promoción a
+  -- administrador de abajo, que no cambia.
   if v_sin_clave
      and not exists (select 1 from public.admin_emails a where a.email = v_correo)
      and to_regclass('public.preauthorized_emails') is not null then

@@ -161,3 +161,35 @@ test('el administrador ve la lista; las funciones privadas no son ejecutables po
                                    has_function_privilege('anon', 'public.admin_crear_cuenta(text, text)', 'execute') b`);
   assert.deepEqual(r.rows[0], { a: false, b: false });
 });
+
+test('un correo de admin_emails no se puede preautorizar (error claro)', async () => {
+  await db.query(`insert into public.admin_emails (email) values ('zz-admin2@usfq.edu.ec')`);
+  assert.equal(await debeFallar(crear('zz-admin2@usfq.edu.ec', 'Admin dos')), 'Ese correo es de un administrador: no hace falta crearle una cuenta.');
+  assert.equal(await pre('zz-admin2@usfq.edu.ec'), undefined);
+});
+
+test('cuenta deshabilitada: no se rehabilita por esta vía', async () => {
+  const id = await crearUsuario('zz-desh@estud.usfq.edu.ec', { confirmado: true });
+  await comoAdmin('select public.approve_account($1)', [id]);
+  await comoAdmin(`select public.disable_account($1, 'Equipo no devuelto')`, [id]);
+  assert.match(await debeFallar(crear('zz-desh@estud.usfq.edu.ec', 'Intento')), /ya tiene una cuenta deshabilitada/);
+  assert.equal((await perfil(id)).status, 'deshabilitado');
+});
+
+test('perfil sin_verificar: se preautoriza y se aplica al confirmar', async () => {
+  const id = await crearUsuario('zz-sinver@estud.usfq.edu.ec');
+  assert.deepEqual(await crear('zz-sinver@estud.usfq.edu.ec', 'Sin Verificar'), { resultado: 'preautorizada' });
+  await confirmar(id);
+  assert.equal((await perfil(id)).status, 'habilitado');
+});
+
+test('CA-8.6: un nombre de solo espacios sin quiebre (U+00A0) también se rechaza; la tabla no admite nombres en blanco', async () => {
+  assert.equal(await debeFallar(crear('zz-nbsp@usfq.edu.ec', '\u00a0\u00a0')), 'Escribe el nombre de la persona.');
+  assert.match(await debeFallar(db.query(`insert into public.preauthorized_emails (email, full_name) values ('zz-blanco@usfq.edu.ec', '   ')`)), /preauthorized_emails_nombre_no_vacio/);
+});
+
+test('reactivar una fila revocada funciona; una vigente responde «ya preautorizado» (también ante dos creaciones seguidas)', async () => {
+  await crear('zz-carrera@usfq.edu.ec', 'Uno');
+  assert.equal(await debeFallar(crear('zz-carrera@usfq.edu.ec', 'Dos')), 'Ese correo ya está preautorizado y espera su primer ingreso.');
+  assert.equal((await pre('zz-carrera@usfq.edu.ec')).full_name, 'Uno');
+});

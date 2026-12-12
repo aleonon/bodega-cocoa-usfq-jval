@@ -1,8 +1,9 @@
-import type { ButtonHTMLAttributes } from 'react';
+import type { ComponentPropsWithRef } from 'react';
 import estilos from './Boton.module.css';
 import { clasesBoton, type VarianteBoton } from './clasesBoton';
 
-type Props = ButtonHTMLAttributes<HTMLButtonElement> & {
+// React 19: `ref` es una prop normal y llega al <button> con el resto.
+type Props = ComponentPropsWithRef<'button'> & {
   variante?: VarianteBoton;
   /** Mientras es true, el botón no se puede volver a pulsar (DESIGN.md §6). */
   cargando?: boolean;

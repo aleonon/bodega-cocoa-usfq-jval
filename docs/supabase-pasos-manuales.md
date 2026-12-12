@@ -157,7 +157,14 @@ En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
 1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Cambió una sola función (`private.aplicar_confirmacion`, la que se ejecuta al confirmar el correo). Es idempotente: no borra datos. Si no pegas el 07, se comporta igual que antes.
 2. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql). Crea la tabla `preauthorized_emails` y las funciones `admin_crear_cuenta` y `admin_revocar_preautorizacion`. Es idempotente.
 
-**Importante:** la persona debe entrar **con el código** (sin contraseña). Una cuenta creada con contraseña no se habilita sola, por la misma regla que protege la promoción a administrador. Las cuentas de demostración con contraseña (paso 7) no sirven para probar esto.
+**⚠️ Pendiente de decisión (12 dic 2026):** hoy la preautorización, como la promoción a administrador, solo se aplica si la cuenta **no tiene contraseña**. Pero el código público de Supabase Auth (`internal/api/magic_link.go`, «Sign them up with temporary password») muestra que un usuario **nuevo** que entra con código recibe una **contraseña temporal aleatoria**. Si el servicio alojado hace lo mismo, ni la preautorización ni la promoción automática a administrador se aplicarán en el proyecto real: la cuenta quedará `pendiente`. Compruébalo con esta consulta de solo lectura sobre una cuenta creada con código (cambia `<correo>`):
+
+```sql
+select email, coalesce(encrypted_password, '') <> '' as tiene_contrasena, email_confirmed_at
+  from auth.users where email = '<correo>';
+```
+
+Si `tiene_contrasena` es `true`, avisa al equipo: hay que cambiar la regla «sin contraseña» (ver el reporte del 12 dic). Las cuentas de demostración con contraseña (paso 7) tampoco se habilitan por esta vía.
 
 ### Cómo sé que funcionó
 

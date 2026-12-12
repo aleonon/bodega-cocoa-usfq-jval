@@ -125,6 +125,7 @@ describe('CA-8.1 · formulario «Crear cuenta»', () => {
     const f = await abrirFormulario(usuario);
     await usuario.click(f.getByRole('button', { name: 'Cancelar' }));
     expect(screen.queryByRole('form', { name: 'Crear cuenta' })).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Crear cuenta' })).toHaveFocus()); // el foco vuelve
     expect(cuentasAdmin.crearCuenta).not.toHaveBeenCalled();
   });
 });
