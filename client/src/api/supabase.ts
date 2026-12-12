@@ -24,7 +24,9 @@ if (esClaveSecreta(clavePublica!)) {
   );
 }
 
-export const supabase = createClient(url!, clavePublica!);
+// detectSessionInUrl: false. El acceso es con código de 6 dígitos (verifyOtp), no con
+// enlace: no se toma ninguna sesión que venga en la URL (#access_token=…).
+export const supabase = createClient(url!, clavePublica!, { auth: { detectSessionInUrl: false } });
 
 // Detecta claves secretas: el formato nuevo (sb_secret_…) o un JWT con rol service_role.
 function esClaveSecreta(clave: string): boolean {
