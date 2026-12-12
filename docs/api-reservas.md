@@ -241,7 +241,7 @@ Aprueba la solicitud **completa** (CA-4.2, CA-4.5, CA-4.7). No hay aprobación p
 
 - **Quién:** administrador habilitado.
 - **Parámetros:** `p_id` `bigint`.
-- **Qué comprueba:** que siga `pendiente`, que su inicio sea futuro y que todas sus unidades sigan retenidas y en estado «disponible». En lotes, que el **pico de ocupación simultánea** dentro de la ventana no supere la cantidad del lote (por si el lote se redujo después de enviar).
+- **Qué comprueba:** que siga `pendiente`, que la cuenta del solicitante siga `habilitado` (CA-8.4), que su inicio sea futuro y que todas sus unidades sigan retenidas y en estado «disponible». En lotes, que el **pico de ocupación simultánea** dentro de la ventana no supere la cantidad del lote (por si el lote se redujo después de enviar).
 - **Devuelve:**
   - éxito: `{ ok: true, status: "aprobada", message: null }`. Queda en `audit_log` y se avisa a la persona en `email_outbox`.
   - **inicio ya pasado (CA-4.5), sin error:** `{ ok: false, status: "vencida", message: "La solicitud venció: su inicio ya pasó y no se puede aprobar." }`. Se devuelve en lugar de lanzar un error porque un error desharía el paso a `vencida`. Muestra `message` y refresca la lista.
@@ -251,6 +251,7 @@ Aprueba la solicitud **completa** (CA-4.2, CA-4.5, CA-4.7). No hay aprobación p
 |---|---|
 | No existe | «No encontramos esa solicitud.» |
 | No está pendiente | «La solicitud está «aprobada» y no se puede aprobar.» (o el estado que tenga) |
+| La cuenta del solicitante no está `habilitado` (bloqueada, rechazada o pendiente; CA-8.4). No cambia nada; se puede rechazar la solicitud | «La cuenta de esta persona no está habilitada.» |
 | Una unidad ya no está disponible (CA-4.7) | «No se puede aprobar: «Atomos Disco duro Mastercaddy 4k» ya no está disponible (mantenimiento o baja). Rechaza la solicitud con un motivo.» |
 
 ```ts
@@ -264,14 +265,14 @@ else if (!data.ok) mostrarAviso(data.message);   // CA-4.5: quedó vencida
 Rechaza la solicitud completa con motivo y libera sus unidades al momento (CA-4.3).
 
 - **Quién:** administrador habilitado.
-- **Parámetros:** `p_id` `bigint`; `p_reason` `text`, de 5 a 500 caracteres (se recortan espacios).
+- **Parámetros:** `p_id` `bigint`; `p_reason` `text`, de 5 a 500 caracteres. Se recortan los espacios de los extremos y el mínimo cuenta solo caracteres **visibles**: espacios, tabuladores, saltos de línea, espacios Unicode y el espacio de ancho cero no cuentan (CA-8.6).
 - **Devuelve:** `{ ok: true, status: "rechazada", message: null }`. Queda en `audit_log`; la persona recibe el aviso en `email_outbox` y ve el motivo en `my_requests.rejection_reason`.
 - Solo rechaza solicitudes `pendiente`. **Decisión:** no llama a `expire_requests`; una pendiente cuyo inicio ya pasó y que aún no se marcó vencida queda `rechazada` si el administrador la rechaza primero. En ambos casos libera las unidades.
 - **Errores:**
 
 | Situación | `error.message` |
 |---|---|
-| Motivo corto o vacío | «Escribe un motivo de al menos 5 caracteres.» |
+| Motivo corto, vacío o con menos de 5 caracteres visibles (por ejemplo, solo tabuladores y saltos de línea) | «Escribe un motivo de al menos 5 caracteres.» |
 | Motivo largo | «El motivo no puede pasar de 500 caracteres.» |
 | No existe | «No encontramos esa solicitud.» |
 | No está pendiente | «La solicitud está «rechazada» y no se puede rechazar.» (o el estado que tenga) |

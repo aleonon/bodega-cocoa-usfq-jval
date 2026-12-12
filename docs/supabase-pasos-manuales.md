@@ -15,6 +15,16 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 5. [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql): carrito, solicitudes y reservas.
 6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
 
+### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
+
+Si tu proyecto ya tenía los scripts, vuelve a pegar **completos** estos tres, **en este orden**: `03_cuentas.sql`, `04_reservas.sql` y `05_admin_unico.sql`. No pierden datos. Qué cambia:
+
+- `03`: `reject_account` exige al menos 5 caracteres **visibles** en el motivo (un motivo de solo tabuladores o saltos de línea ya no pasa).
+- `04`: `approve_request` falla con «La cuenta de esta persona no está habilitada.» si la cuenta del solicitante está bloqueada, rechazada o pendiente; `reject_request` exige 5 caracteres visibles.
+- `05`: `fijar_administrador_unico` aborta sin cambiar nada si el correo elegido no puede quedar como administrador (ver el paso 5b).
+
+No vuelvas a ejecutar `05b_admin_unico.local.sql` salvo que quieras cambiar de administrador.
+
 Todos los scripts de `supabase/sql/` se pueden volver a ejecutar sin perder datos. **Ojo:** si vuelves a ejecutar el SQL del profesor, borra y recrea las tablas del catálogo; después vuelve a ejecutar el 02.
 
 ## 1. Activar el hook «Before User Created»
@@ -99,14 +109,13 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
      from auth.users where email = '<correo>';
    ```
    - `true · true`: se promoverá. Sigue al punto 4.
-   - Ninguna fila: aún no se registró; se promoverá al confirmar su primer código.
-   - `sin_contrasena = false`: **no se promoverá**, y la función igual quita el rol a los demás, así que te quedarías **sin ningún administrador**. No sigas: ver «Si te quedas sin administrador» abajo.
+   - Ninguna fila, `confirmado = false` o `sin_contrasena = false`: la función **aborta sin cambiar nada** y el administrador actual sigue siéndolo. Esa persona debe entrar primero en la web **con su código** (si la cuenta tiene contraseña, bórrala antes en **Authentication → Users**) y luego vuelves a ejecutar la línea.
    *Por confirmar:* no está comprobado en el proyecto real si Supabase guarda una contraseña interna en las cuentas creadas con código. Si esta consulta da `false` para una cuenta que sí entró con código, la misma condición de `03_cuentas.sql` tampoco la promueve; avísale al equipo antes de seguir.
    Para ensayar sin guardar nada, ejecuta `begin;`, la línea del punto 2 y `rollback;` juntas: ves la tabla de resultado y nada cambia.
 4. Pega la línea del punto 2 en el **SQL Editor** y pulsa **Run**. En una sola transacción:
    - `admin_emails` queda solo con ese correo;
    - cualquier otro administrador vuelve a `estudiante` o `docente_personal` según su dominio, con el mismo `status`;
-   - si ese correo ya se registró **con código** y lo confirmó, queda **administrador habilitado**. Si se registró **con contraseña** no se promueve (ver el paso 5). Si aún no se registra, se promueve al confirmar su primer código;
+   - ese correo queda **administrador habilitado**. Antes de tocar nada, la función comprueba que se registró **con código** y lo confirmó; si no, aborta (ver abajo) y no cambia nada;
    - cada cambio queda en `audit_log`.
 5. El resultado es una tabla `correo · accion`. Las acciones posibles:
 
@@ -115,20 +124,24 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
 | `quitado_de_admin_emails` / `agregado_a_admin_emails` | Cambios en la lista de correos de administradores |
 | `quitado_rol_administrador` | Esa cuenta dejó de ser administradora (conserva su estado) |
 | `promovido_a_administrador` | El correo elegido ya es administrador habilitado |
-| `espera_registro` / `espera_confirmacion` | Se promoverá cuando se registre o confirme su código |
-| `no_promovido_tiene_contrasena` / `quitado_rol_tiene_contrasena` | La cuenta tiene contraseña: no es administradora. Bórrala en **Authentication → Users** y regístrate de nuevo con código; luego vuelve a ejecutar la línea |
 | `sin_cambios` | El correo elegido ya era administrador habilitado; si es la única fila, no cambió nada (repetirla no duplica) |
 
-Si el correo no es de un dominio permitido, la función falla con «El correo «…» no es de un dominio permitido» y no cambia nada. Si otra cuenta pasa a administrador mientras corre, falla con «Otra cuenta pasó a administrador…» y tampoco cambia nada: vuelve a ejecutarla.
+Errores posibles. En todos, **no se cambia nada** y el administrador actual sigue siéndolo:
 
-**Si te quedas sin administrador** (la cuenta tenía contraseña o aún no confirma): borra esa cuenta en **Authentication → Users**, regístrate de nuevo en la web **con código** y vuelve a ejecutar la línea. Si ya estaba en espera, basta con confirmar el código.
+| Mensaje | Qué hacer |
+| --- | --- |
+| «No se puede dejar a «…» como administrador: aún no tiene cuenta. No se cambió nada. Esa persona debe entrar primero con su código y luego volver a ejecutar esto.» | Que esa persona entre en la web con su código; luego vuelve a ejecutar la línea |
+| «… aún no confirma su código. …» | Que escriba el código que le llegó; luego vuelve a ejecutar la línea |
+| «… su cuenta se creó con contraseña (bórrala en Authentication → Users). …» | Borra esa cuenta en **Authentication → Users**, que entre de nuevo con código y vuelve a ejecutar la línea |
+| «El correo «…» no es de un dominio permitido…» | Revisa el correo |
+| «Otra cuenta pasó a administrador mientras se ejecutaba…» | Vuelve a ejecutarla |
 
 ### Cómo comprobar
 
 | Consulta | Resultado esperado |
 | --- | --- |
 | `select email from public.admin_emails;` | 1 fila: el correo elegido |
-| `select email, user_type, status from public.profiles where user_type = 'administrador';` | 1 fila: el correo elegido · `administrador` · `habilitado` (o ninguna si esa persona aún no confirmó su primer código) |
+| `select email, user_type, status from public.profiles where user_type = 'administrador';` | 1 fila: el correo elegido · `administrador` · `habilitado` |
 
 ## 6. Envío de correos
 
