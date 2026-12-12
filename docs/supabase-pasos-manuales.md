@@ -14,6 +14,7 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 4. Tu copia local `supabase/sql/03b_admins.local.sql` (ver el paso 5).
 5. [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql): carrito, solicitudes y reservas.
 6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
+7. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -146,6 +147,27 @@ Errores posibles. En todos, **no se cambia nada** y el administrador actual sigu
 | --- | --- |
 | `select email from public.admin_emails;` | 1 fila: el correo elegido |
 | `select email, user_type, status from public.profiles where user_type = 'administrador';` | 1 fila: el correo elegido · `administrador` · `habilitado` |
+
+## 5c. Pegar en Supabase: «Crear cuenta» (CA-8.1, 12 dic 2026)
+
+El administrador puede crear una cuenta desde **/admin → Cuentas → Crear cuenta**. No se crea un usuario de Auth (eso exige `service_role`, que no se usa): el correo queda **preautorizado** y, cuando la persona entra por primera vez con su código, su cuenta nace **habilitada**.
+
+En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
+
+1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Cambió una sola función (`private.aplicar_confirmacion`, la que se ejecuta al confirmar el correo). Es idempotente: no borra datos. Si no pegas el 07, se comporta igual que antes.
+2. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql). Crea la tabla `preauthorized_emails` y las funciones `admin_crear_cuenta` y `admin_revocar_preautorizacion`. Es idempotente.
+
+**Importante:** la persona debe entrar **con el código** (sin contraseña). Una cuenta creada con contraseña no se habilita sola, por la misma regla que protege la promoción a administrador. Las cuentas de demostración con contraseña (paso 7) no sirven para probar esto.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select to_regclass('public.preauthorized_emails');` | `preauthorized_emails` (no `null`) |
+| `select has_function_privilege('anon', 'public.admin_crear_cuenta(text, text)', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.admin_crear_cuenta(text, text)', 'execute') as autenticado_puede;` | `false`, `true` (la función igual exige administrador dentro) |
+| `select prosrc like '%preauthorized_emails%' from pg_proc where proname = 'aplicar_confirmacion';` | `true` (el 03 nuevo está aplicado) |
+| Tras crear una cuenta en /admin: `select email, full_name, used_at, revoked_at from public.preauthorized_emails;` | Una fila con `used_at` y `revoked_at` vacíos |
+| Tras el primer ingreso de esa persona: `select email, status from public.profiles where email = '<correo>';` | `habilitado`, y en la fila anterior `used_at` con fecha |
 
 ## 6. Envío de correos
 
