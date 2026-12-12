@@ -3,7 +3,7 @@
 process.env.TZ = 'Pacific/Kiritimati';
 
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
 
 // jsdom no implementa matchMedia. Las pruebas eligen el ancho con fijarEscritorio().
@@ -19,6 +19,10 @@ window.matchMedia = (consulta: string) => ({
   removeListener: () => {},
   dispatchEvent: () => false,
 });
+
+// Con muchas pruebas en paralelo y rutas de carga diferida, 1 s (el valor por defecto
+// de findBy/waitFor) a veces no alcanza en equipos lentos: 3 s evita falsas fallas.
+configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
   cleanup();

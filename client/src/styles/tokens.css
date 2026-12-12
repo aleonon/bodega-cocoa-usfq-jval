@@ -101,6 +101,11 @@
   --skeleton-height: 16px;
   --skeleton-last-width: 60%;
 
+  /* Barra fija bajo la navegación (buscador del catálogo, CA-6.5): alto de la
+     barra + su margen vertical. */
+  --sticky-top: calc(var(--nav-height) + 2 * var(--space-3));
+  --card-intrinsic-height: 420px;
+
   /* Catálogo */
   --card-min-width: 240px;
   --photo-ratio: 4 / 3;
