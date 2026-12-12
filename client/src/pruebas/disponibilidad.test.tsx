@@ -72,6 +72,21 @@ describe('cuentas de la disponibilidad', () => {
     expect(kitsDisponibles(KITS[1]!, LIBRES)).toBe(0); // Godox 0/2 = 0
     expect(kitsDisponibles(KITS[0]!, new Map([[1, 3]]))).toBeNull(); // falta un dato: no se afirma nada
   });
+  it('kit: componentes repetidos se suman y una cantidad 0 es un dato roto (null, no «Infinity»)', () => {
+    const repetido: Kit = { ...KITS[0]!, componentes: [
+      { productoId: 2, nombre: 'Trípode', cantidad: 1, slug: null }, { productoId: 2, nombre: 'Trípode', cantidad: 2, slug: null }] };
+    expect(kitsDisponibles(repetido, LIBRES)).toBe(1); // 3 libres ÷ (1 + 2) = 1
+    const roto: Kit = { ...KITS[0]!, componentes: [{ productoId: 1, nombre: 'FX3', cantidad: 0, slug: null }] };
+    expect(kitsDisponibles(roto, LIBRES)).toBeNull();
+  });
+  it('rango fuera del horario de retiro o fuera de los pasos de 30 min', () => {
+    const ahora = Date.parse('2030-01-01T00:00:00Z');
+    const horario = { intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null };
+    expect(errorDeRango('2030-01-15T03:00:00-05:00', HASTA, ahora, horario)).toMatch(/hora de retiro entre 08:30 y 17:00/);
+    expect(errorDeRango('2030-01-15T10:15:00-05:00', HASTA, ahora, horario)).toMatch(/intervalos de 30 minutos/);
+    expect(errorDeRango(DESDE, '2030-01-15T12:10:00-05:00', ahora, horario)).toMatch(/hora de devolución/);
+    expect(errorDeRango(DESDE, HASTA, ahora, horario)).toBeNull();
+  });
   it('rango inválido: fin antes del inicio o inicio en el pasado', () => {
     const ahora = Date.parse('2030-01-01T00:00:00Z');
     expect(errorDeRango(DESDE, HASTA, ahora)).toBeNull();
@@ -159,6 +174,78 @@ describe('CA-6.3 · calendario al inicio del catálogo', () => {
     const p = new URLSearchParams(router.state.location.search);
     expect([p.get('desde'), p.get('hasta'), p.get('seccion'), p.get('q')]).toEqual([DESDE, HASTA, 'kits', 'luces']);
     expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1); // buscar no vuelve a consultar
+  });
+});
+
+describe('arreglos de la revisión', () => {
+  it('un enlace con una hora fuera del horario muestra el error y no consulta', async () => {
+    abrir(`/catalogo?desde=${encodeURIComponent('2030-01-15T03:15:00-05:00')}&hasta=${encodeURIComponent(HASTA)}`);
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r.findByRole('alert')).toHaveTextContent('Elige una hora de retiro entre 08:30 y 17:00');
+    await screen.findByText('3 equipos');
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+    expect(r.getByLabelText('Retiro: fecha')).not.toHaveFocus(); // el error de la URL no roba el foco
+  });
+
+  it('sin sesión el aviso aparece aunque todavía no haya rango', async () => {
+    vi.mocked(cuenta.obtenerSesion).mockResolvedValue(null);
+    abrir('/catalogo');
+    expect(await screen.findByText('Inicia sesión para ver la disponibilidad por fechas.')).toBeInTheDocument();
+  });
+
+  it('cuenta pendiente: el aviso aparece aunque todavía no haya rango', async () => {
+    vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(habilitado({ estado: 'pendiente' }));
+    abrir('/catalogo');
+    expect(await screen.findByText(/Tu cuenta está en revisión/)).toBeInTheDocument();
+  });
+
+  it('si el perfil no carga: error con «Reintentar» (no «tu cuenta no está habilitada»)', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(cuenta.obtenerMiPerfil).mockRejectedValueOnce(new Error('red'));
+    abrir(conRango());
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r.findByText('No pudimos comprobar tu cuenta para ver la disponibilidad.')).toBeInTheDocument();
+    expect(r.queryByText(/no está habilitada/)).toBeNull();
+    await usuario.click(r.getByRole('button', { name: 'Reintentar' }));
+    expect(await enTarjeta('Sony FX3').findByText('Disponible (3)')).toBeInTheDocument();
+  });
+
+  it('kits sin disponibles con «Solo disponibles»: «Quitar filtros» quita solo y búsqueda, conserva el rango', async () => {
+    vi.mocked(api.consultarDisponibilidad).mockResolvedValue(new Map([[1, 0], [2, 0], [3, 0]]));
+    abrir(conRango('&seccion=kits&solo=1'));
+    expect(await screen.findByText('No encontramos kits disponibles con esos filtros.')).toBeInTheDocument();
+    const href = screen.getByRole('link', { name: 'Quitar filtros' }).getAttribute('href')!;
+    const p = new URLSearchParams(href.split('?')[1]);
+    expect([p.get('desde'), p.get('hasta'), p.get('seccion'), p.get('solo')]).toEqual([DESDE, HASTA, 'kits', null]);
+  });
+
+  it('«Quitar filtros» en equipos conserva el rango', async () => {
+    abrir(conRango('&q=zzz'));
+    const enlace = await screen.findByRole('link', { name: 'Quitar filtros' });
+    const p = new URLSearchParams(enlace.getAttribute('href')!.split('?')[1]);
+    expect([p.get('desde'), p.get('hasta'), p.get('q')]).toEqual([DESDE, HASTA, null]);
+  });
+
+  it('si la URL cambia (atrás/adelante), el formulario muestra las fechas nuevas', async () => {
+    const router = abrir(conRango());
+    await screen.findByRole('region', { name: 'Disponibilidad por fechas' });
+    const r = () => within(screen.getByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r().findByLabelText('Devolución: hora')).toHaveValue('12:00');
+    await act(async () => { await router.navigate(`/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent('2030-01-15T14:00:00-05:00')}`); });
+    expect(await r().findByLabelText('Devolución: hora')).toHaveValue('14:00');
+  });
+
+  it('reintentar los kits no repite la consulta de disponibilidad del mismo rango', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(api.listarKits).mockReset().mockRejectedValueOnce(new Error('red')).mockResolvedValue(KITS);
+    abrir(conRango('&seccion=kits'));
+    const fallo = await screen.findByText('No pudimos cargar los kits. Inténtalo de nuevo.');
+    await waitFor(() => expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1));
+    await usuario.click(within(fallo.closest('[role="alert"]')!).getByRole('button', { name: 'Reintentar' }));
+    await screen.findByText('2 kits');
+    // los ids son los mismos (los kits solo traen productos que ya estaban): no hace falta otra llamada
+    await waitFor(() => expect(enTarjeta('KIT Cámara').getByText('Disponible (1)')).toBeInTheDocument());
+    expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1);
   });
 });
 

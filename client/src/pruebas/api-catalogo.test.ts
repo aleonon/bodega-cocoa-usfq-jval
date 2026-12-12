@@ -93,6 +93,14 @@ describe('api/catalogo.ts', () => {
 });
 
 describe('consultarDisponibilidad (CA-6.3)', () => {
+  it('con más de 200 ids reparte la consulta en tandas y junta el resultado', async () => {
+    llamadasRpc.length = 0;
+    respuestaRpc = { error: null, data: [] };
+    const ids = Array.from({ length: 450 }, (_, i) => i + 1);
+    await api.consultarDisponibilidad(ids, 'D', 'H');
+    expect(llamadasRpc.map(([, p]) => (p as { p_product_ids: number[] }).p_product_ids.length)).toEqual([200, 200, 50]);
+  });
+
   it('UNA llamada a get_availability con todos los ids y el rango; devuelve libres por producto', async () => {
     llamadasRpc.length = 0;
     respuestaRpc = { error: null, data: [{ product_id: 1, total_units: 3, free_units: 2 }, { product_id: 2, total_units: 1, free_units: 0 }] };
@@ -102,8 +110,11 @@ describe('consultarDisponibilidad (CA-6.3)', () => {
   });
 
   it('traduce los errores: sin sesión, cuenta no habilitada y técnicos', async () => {
-    respuestaRpc = { data: null, error: { code: '42501', message: 'permission denied for function get_availability' } };
+    respuestaRpc = { data: null, error: { code: 'PGRST301', message: 'JWT expired' } };
     await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'sesion', message: 'Inicia sesión para ver la disponibilidad por fechas.' });
+    // Con sesión activa, un «permission denied» (p. ej. falta un GRANT) no pide iniciar sesión.
+    respuestaRpc = { data: null, error: { code: '42501', message: 'permission denied for function get_availability' } };
+    await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'otro' });
     respuestaRpc = { data: null, error: { code: '42501', message: 'Tu cuenta está en revisión; podrás solicitar cuando COCOA la habilite.' } };
     await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'cuenta' });
     respuestaRpc = { data: null, error: { code: 'XX000', message: 'boom' } };

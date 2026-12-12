@@ -87,3 +87,4 @@
   background: var(--color-info-bg);
   font-weight: var(--weight-semibold);
 }
+.errorRango { color: var(--color-error); font-size: var(--text-sm); font-weight: var(--weight-semibold); }

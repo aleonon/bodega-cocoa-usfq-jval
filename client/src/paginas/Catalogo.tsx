@@ -3,6 +3,7 @@
 // el buscador queda fijo bajo la navegación (CA-6.5).
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { leerHorario } from '../api/carrito';
 import { listarCategorias, listarKits, listarProductos } from '../api/catalogo';
 import { Esqueleto } from '../componentes/Esqueleto/Esqueleto';
 import { MensajeError } from '../componentes/MensajeError/MensajeError';
@@ -55,10 +56,15 @@ export function Catalogo() {
 
   const termino = normalizar(q);
 
-  // Rango de la URL (?desde=&hasta=, ISO). Si no es válido no se consulta y el error
-  // se muestra junto a los campos.
-  const errorUrl = desde && hasta ? errorDeRango(desde, hasta, ahora) : null;
-  const rango = desde && hasta && !errorUrl ? { desde, hasta } : null;
+  // Horario de app_settings: arma el selector y valida el rango que llega por la URL.
+  const horario = useCarga(leerHorario);
+  const datosHorario = horario.estado.tipo === 'listo' ? horario.estado.datos : null;
+
+  // Rango de la URL (?desde=&hasta=, ISO). Si no es válido (fechas, futuro, horario y
+  // pasos de 30 min) no se consulta y el error se muestra junto a los campos. Hasta
+  // tener el horario no se consulta.
+  const errorUrl = desde && hasta && datosHorario ? errorDeRango(desde, hasta, ahora, datosHorario) : null;
+  const rango = desde && hasta && datosHorario && !errorUrl ? { desde, hasta } : null;
   // Ids a consultar: equipos + componentes de kits. Se espera a que ambas listas se
   // resuelvan para hacer UNA sola consulta por rango.
   const ids = useMemo(() => {
@@ -96,12 +102,16 @@ export function Catalogo() {
   const totalEquipos = estado.tipo === 'listo' ? ` (${estado.datos[0].length})` : '';
   const totalKits = kits.estado.tipo === 'listo' ? ` (${kits.estado.datos.length})` : '';
   const enKits = seccion === 'kits';
-  // «Quitar búsqueda» borra solo ?q= (se conservan la sección y la categoría).
-  const sinBusqueda = (() => {
+  // Enlaces de los estados vacíos: quitan solo los filtros indicados y conservan la
+  // sección y el rango de fechas.
+  const sinParametros = (...nombres: string[]) => {
     const p = new URLSearchParams(parametros);
-    p.delete('q');
-    return `/catalogo?${p.toString()}`;
-  })();
+    for (const n of nombres) p.delete(n);
+    const texto = p.toString();
+    return texto ? `/catalogo?${texto}` : '/catalogo';
+  };
+  const sinBusqueda = sinParametros('q', 'solo');
+  const sinFiltrosEquipos = sinParametros('q', 'categoria', 'solo');
 
   return (
     <div className={estilos.pagina}>
@@ -111,6 +121,9 @@ export function Catalogo() {
       </header>
 
       <CalendarioCatalogo
+        key={`${desde ?? ''}|${hasta ?? ''}`}
+        horario={horario.estado.tipo === 'listo' ? { tipo: 'listo', datos: horario.estado.datos }
+          : horario.estado.tipo === 'error' ? { tipo: 'error', reintentar: horario.reintentar } : { tipo: 'cargando' }}
         desde={desde}
         hasta={hasta}
         errorUrl={errorUrl}
@@ -182,9 +195,9 @@ export function Catalogo() {
                   </p>
                   {equipos.length === 0 ? (
                     <TarjetaVacia nivelTitulo={3} titulo={VACIO_EQUIPOS}
-                      accion={{ texto: 'Quitar filtros', a: '/catalogo' }} />
+                      accion={{ texto: 'Quitar filtros', a: sinFiltrosEquipos }} />
                   ) : (
-                    <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
+                    <ul className={`${catalogo.rejilla} ${estilos.lista}`} aria-busy={disp.estado.tipo === 'consultando' || undefined}>
                       {equipos.map((p) => (
                         <li key={p.id}><TarjetaProducto producto={p} disponibilidad={dispDe(libresMapa?.get(p.id))} /></li>
                       ))}
@@ -209,10 +222,12 @@ export function Catalogo() {
                   </p>
                   {kitsFiltrados.length === 0 ? (
                     <TarjetaVacia nivelTitulo={3}
-                      titulo={kits.estado.datos.length === 0 ? 'Todavía no hay kits en el catálogo.' : 'No encontramos kits con esa búsqueda.'}
-                      accion={kits.estado.datos.length === 0 ? undefined : { texto: 'Quitar búsqueda', a: sinBusqueda } } />
+                      titulo={kits.estado.datos.length === 0 ? 'Todavía no hay kits en el catálogo.'
+                        : filtrarSolo ? 'No encontramos kits disponibles con esos filtros.' : 'No encontramos kits con esa búsqueda.'}
+                      accion={kits.estado.datos.length === 0 ? undefined
+                        : { texto: filtrarSolo ? 'Quitar filtros' : 'Quitar búsqueda', a: sinBusqueda }} />
                   ) : (
-                    <ul className={`${catalogo.rejilla} ${estilos.lista}`}>
+                    <ul className={`${catalogo.rejilla} ${estilos.lista}`} aria-busy={disp.estado.tipo === 'consultando' || undefined}>
                       {kitsFiltrados.map((k) => (
                         <li key={k.id}><TarjetaKit kit={k} disponibilidad={dispDe(libresMapa ? kitsDisponibles(k, libresMapa) : null)} /></li>
                       ))}

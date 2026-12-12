@@ -177,6 +177,16 @@ const MENSAJE_DISPONIBILIDAD = 'No pudimos consultar la disponibilidad. Revisa t
  * todos los ids (la función acepta hasta 200). Devuelve productoId → unidades libres.
  */
 export async function consultarDisponibilidad(ids: number[], desde: string, hasta: string): Promise<Map<number, number>> {
+  // get_availability acepta hasta 200 ids por llamada: con un catálogo más grande se
+  // reparte en tandas (sigue siendo UNA consulta por rango desde la interfaz).
+  const TANDA = 200;
+  if (ids.length > TANDA) {
+    const total = new Map<number, number>();
+    for (let i = 0; i < ids.length; i += TANDA) {
+      for (const [id, libres] of await consultarDisponibilidad(ids.slice(i, i + TANDA), desde, hasta)) total.set(id, libres);
+    }
+    return total;
+  }
   let respuesta: { data: { product_id: number; free_units: number }[] | null; error: { message?: string; code?: string } | null };
   try {
     respuesta = await supabase.rpc('get_availability', { p_product_ids: ids, p_start: desde, p_end: hasta });
@@ -186,7 +196,9 @@ export async function consultarDisponibilidad(ids: number[], desde: string, hast
   if (respuesta.error) {
     const { message = '', code } = respuesta.error;
     if (import.meta.env.DEV) console.error(respuesta.error);
-    if (/permission denied|JWT|Necesitas iniciar sesión/i.test(message)) {
+    // Solo una sesión vencida o ausente pide iniciar sesión; un «permission denied»
+    // con sesión activa (p. ej. un GRANT que falta) es un error del sistema.
+    if (/JWT|Necesitas iniciar sesión/i.test(message)) {
       throw new ErrorDisponibilidad('Inicia sesión para ver la disponibilidad por fechas.', 'sesion');
     }
     // Mensajes propios de exigir_habilitado (cuenta pendiente, sin verificar, no habilitada).

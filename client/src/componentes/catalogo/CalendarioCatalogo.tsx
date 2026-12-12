@@ -2,9 +2,8 @@
 // carrito (SelectorVentana, sin editarlo) y las horas de app_settings (leerHorario).
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { leerHorario } from '../../api/carrito';
+import type { Horario } from '../../api/carrito';
 import { AVISO_SIN_SESION_DISPONIBILIDAD, type EstadoDisponibilidad } from '../../estado/useDisponibilidad';
-import { useCarga } from '../../estado/useCarga';
 import { errorDeRango } from '../../utils/disponibilidad';
 import { isoEcuador, partesEcuador } from '../../utils/fechas';
 import { clasesBoton } from '../Boton/clasesBoton';
@@ -19,6 +18,8 @@ const valoresDe = (desde: string | null, hasta: string | null): ValoresVentana =
 };
 
 type Props = {
+  /** Horario de app_settings; la página lo carga (también lo usa para validar la URL). */
+  horario: { tipo: 'cargando' } | { tipo: 'error'; reintentar: () => void } | { tipo: 'listo'; datos: Horario };
   desde: string | null;
   hasta: string | null;
   /** Error del rango que vino en la URL (p. ej. un enlace viejo con fecha pasada). */
@@ -29,8 +30,11 @@ type Props = {
   alElegir: (desde: string, hasta: string) => void;
 };
 
-export function CalendarioCatalogo({ desde, hasta, errorUrl, ahora, estado, reintentar, alElegir }: Props) {
-  const horario = useCarga(leerHorario);
+/**
+ * La página le pone `key` con el rango: si la URL cambia (atrás/adelante, «Quitar filtros»),
+ * el formulario se rearma con las fechas nuevas.
+ */
+export function CalendarioCatalogo({ horario, desde, hasta, errorUrl, ahora, estado, reintentar, alElegir }: Props) {
   const ubicacion = useLocation();
   const [valores, setValores] = useState<ValoresVentana>(() => valoresDe(desde, hasta));
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +48,7 @@ export function CalendarioCatalogo({ desde, hasta, errorUrl, ahora, estado, rein
     }
     const nuevoDesde = isoEcuador(fechaInicio, horaInicio);
     const nuevoHasta = isoEcuador(fechaFin, horaFin);
-    const problema = errorDeRango(nuevoDesde, nuevoHasta, Date.now());
+    const problema = errorDeRango(nuevoDesde, nuevoHasta, Date.now(), horario.tipo === 'listo' ? horario.datos : undefined);
     setError(problema);
     if (!problema) alElegir(nuevoDesde, nuevoHasta); // la consulta la dispara el cambio de URL
   }
@@ -54,14 +58,16 @@ export function CalendarioCatalogo({ desde, hasta, errorUrl, ahora, estado, rein
   return (
     <section className={estilos.calendario} aria-labelledby="titulo-calendario">
       <h2 id="titulo-calendario" className={estilos.tituloCalendario}>Disponibilidad por fechas</h2>
-      {horario.estado.tipo === 'error' && (
+      {horario.tipo === 'error' && (
         <MensajeError mensaje="No pudimos cargar los horarios. Inténtalo de nuevo." onReintentar={horario.reintentar} />
       )}
-      {horario.estado.tipo === 'listo' && (
+      {horario.tipo === 'listo' && (
         <SelectorVentana
           valores={valores}
-          horario={horario.estado.datos}
-          error={error ?? errorUrl}
+          horario={horario.datos}
+          // Solo el error del formulario va aquí: el selector mueve el foco al campo cuando
+          // hay error, y un error que viene en la URL no debe robar el foco al abrir la página.
+          error={error}
           ahora={ahora}
           cargando={estado.tipo === 'consultando'}
           deshabilitado={false}
@@ -69,13 +75,21 @@ export function CalendarioCatalogo({ desde, hasta, errorUrl, ahora, estado, rein
           onEnviar={enviar}
         />
       )}
+      {!error && errorUrl && <p className={estilos.errorRango} role="alert">{errorUrl}</p>}
+      {/* Región viva: anuncia una sola vez el resultado de la consulta (no 30 tarjetas). */}
+      <p className="solo-lector" role="status">
+        {estado.tipo === 'consultando' ? 'Consultando disponibilidad…' : estado.tipo === 'listo' ? 'Disponibilidad actualizada.' : ''}
+      </p>
       {estado.tipo === 'sin_sesion' && (
-        <div className={estilos.avisoCalendario}>
+        <div className={estilos.avisoCalendario} role="status">
           <p>{AVISO_SIN_SESION_DISPONIBILIDAD}</p>
           <Link className={clasesBoton('principal')} to={`/entrar?volver=${volver}`}>Iniciar sesión</Link>
         </div>
       )}
-      {estado.tipo === 'cuenta' && <p className={estilos.avisoCalendario}>{estado.mensaje}</p>}
+      {estado.tipo === 'cuenta' && <p className={estilos.avisoCalendario} role="status">{estado.mensaje}</p>}
+      {estado.tipo === 'error_perfil' && (
+        <MensajeError mensaje="No pudimos comprobar tu cuenta para ver la disponibilidad." onReintentar={reintentar} />
+      )}
       {estado.tipo === 'error' && <MensajeError mensaje={estado.mensaje} onReintentar={reintentar} />}
     </section>
   );
