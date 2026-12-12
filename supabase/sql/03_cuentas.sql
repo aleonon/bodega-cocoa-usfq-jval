@@ -200,13 +200,47 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_correo text;
-  v_estado text;
+  v_correo        text;
+  v_estado        text;
+  v_sin_clave     boolean;
+  v_nombre_pre    text;
+  v_preautorizada integer := 0;
 begin
   select p.email, p.status into v_correo, v_estado
     from public.profiles p where p.id = p_id for update;
   if not found or v_estado <> 'sin_verificar' then
     return;  -- ya se procesó: no repetir
+  end if;
+
+  v_sin_clave := exists (select 1 from auth.users u
+                          where u.id = p_id and coalesce(u.encrypted_password, '') = '');
+
+  -- Preautorización (07_cuentas_admin.sql, CA-8.1): si el administrador creó la cuenta
+  -- para este correo y sigue vigente (ni usada ni revocada), la cuenta nace habilitada
+  -- con el nombre dado. Misma regla anti «toma previa» que la del administrador: solo
+  -- cuentas SIN contraseña. La tabla es del 07: con to_regclass y EXECUTE, si el 07 no
+  -- está aplicado este script se comporta exactamente como antes. La promoción a
+  -- administrador (abajo) va primero y no cambia.
+  if v_sin_clave
+     and not exists (select 1 from public.admin_emails a where a.email = v_correo)
+     and to_regclass('public.preauthorized_emails') is not null then
+    execute 'update public.preauthorized_emails
+                set used_at = now()
+              where email = $1 and used_at is null and revoked_at is null
+             returning full_name'
+      into v_nombre_pre using v_correo;
+    get diagnostics v_preautorizada = row_count;
+  end if;
+  if v_preautorizada = 1 then
+    update public.profiles
+       set status = 'habilitado',
+           full_name = coalesce(nullif(left(v_nombre_pre, 120), ''), full_name),
+           reviewed_at = now()
+     where id = p_id;
+    insert into public.audit_log (actor_id, action, target_table, target_id, details)
+    values (null, 'preauthorized_first_login', 'profiles', p_id::text,
+            jsonb_build_object('desde', 'sin_verificar', 'hacia', 'habilitado', 'email', v_correo));
+    return;
   end if;
 
   -- Solo se promueve si la cuenta NO tiene contraseña (se creó con código al correo).
