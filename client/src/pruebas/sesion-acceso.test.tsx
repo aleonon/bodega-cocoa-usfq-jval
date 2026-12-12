@@ -102,7 +102,9 @@ describe('relectura del perfil (cuenta recién aprobada sin F5)', () => {
     await usuario.click(await agregar());
     perfiles.u1 = perfilDe(ANA, { estado: 'habilitado' });
     await usuario.click(within(avisos()).getByRole('button', { name: 'Actualizar estado' }));
-    expect(avisos()).toBeEmptyDOMElement();
+    // El aviso de revisión se cierra y se informa el resultado.
+    await waitFor(() => expect(avisos()).toHaveTextContent('Tu cuenta ya está habilitada. Ya puedes agregar equipos.'));
+    expect(avisos()).not.toHaveTextContent('Tu cuenta está en revisión');
     await usuario.click(await agregar());
     await waitFor(() => expect(carrito.agregarAlCarrito).toHaveBeenCalled());
   });
@@ -116,9 +118,99 @@ describe('relectura del perfil (cuenta recién aprobada sin F5)', () => {
     await usuario.click(screen.getByRole('button', { name: 'Actualizar estado' }));
     expect(await screen.findByRole('heading', { name: 'Cuenta habilitada' })).toBeInTheDocument();
   });
+
+  it('/mi-cuenta: si sigue pendiente, «Actualizar estado» lo dice; si falla, también', async () => {
+    const usuario = userEvent.setup();
+    perfiles.u1 = perfilDe(ANA, { estado: 'pendiente' });
+    abrir('/mi-cuenta');
+    await usuario.click(await screen.findByRole('button', { name: 'Actualizar estado' }));
+    expect(await screen.findByText('Tu cuenta sigue en revisión.')).toBeInTheDocument();
+    perfiles.u1 = new Error('red');
+    await usuario.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+    expect(await screen.findByText('No pudimos actualizar el estado de tu cuenta. Inténtalo de nuevo.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cuenta en revisión' })).toBeInTheDocument(); // no la deshabilita
+  });
+});
+
+describe('relectura por foco: casos de borde', () => {
+  async function preparar() {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    abrir();
+    await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' });
+    act(() => vi.advanceTimersByTime(ESPERA_RELECTURA_MS));
+    return vi.mocked(cuenta.obtenerMiPerfil).mock.calls.length;
+  }
+
+  it('solo «focus», pasados 10 s, también relee', async () => {
+    const n = await preparar();
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    expect(cuenta.obtenerMiPerfil).toHaveBeenCalledTimes(n + 1);
+  });
+
+  it('«focus» y «visibilitychange» seguidos hacen UNA sola lectura', async () => {
+    const n = await preparar();
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+    expect(cuenta.obtenerMiPerfil).toHaveBeenCalledTimes(n + 1);
+  });
+
+  it('con la pestaña oculta no relee', async () => {
+    const n = await preparar();
+    const original = Object.getOwnPropertyDescriptor(Document.prototype, 'visibilityState')!;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+    try {
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); });
+      expect(cuenta.obtenerMiPerfil).toHaveBeenCalledTimes(n);
+    } finally {
+      delete (document as unknown as Record<string, unknown>).visibilityState;
+      Object.defineProperty(Document.prototype, 'visibilityState', original);
+    }
+  });
 });
 
 describe('cambio de usuario y SIGNED_OUT', () => {
+  it('una relectura lenta de A que falla después de entrar B no deja a B «cargando» para siempre', async () => {
+    const usuario = userEvent.setup();
+    perfiles.u1 = perfilDe(ANA, { estado: 'pendiente' });
+    perfiles.u2 = perfilDe(BETO, { estado: 'pendiente' });
+    abrir('/mi-cuenta');
+    await screen.findByRole('heading', { name: 'Cuenta en revisión' });
+    let fallarA!: () => void;
+    vi.mocked(cuenta.obtenerMiPerfil).mockImplementationOnce(() => new Promise((_, mal) => { fallarA = () => mal(new Error('lenta')); }));
+    await usuario.click(screen.getByRole('button', { name: 'Actualizar estado' })); // relectura de A en curso
+    act(() => avisarSesion(BETO));
+    expect(await screen.findByRole('link', { name: 'Beto, mi cuenta' })).toBeInTheDocument();
+    await act(async () => fallarA());
+    expect(screen.queryByText('Cargando tu cuenta…')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Beto, mi cuenta' })).toBeInTheDocument();
+    expect(screen.getByText('zz-beto@estud.usfq.edu.ec')).toBeInTheDocument();
+  });
+
+  it('una relectura que termina después de SIGNED_OUT no vuelve a escribir el perfil', async () => {
+    const usuario = userEvent.setup();
+    perfiles.u1 = perfilDe(ANA, { estado: 'pendiente' });
+    abrir('/mi-cuenta');
+    await screen.findByRole('heading', { name: 'Cuenta en revisión' });
+    let responder!: () => void;
+    vi.mocked(cuenta.obtenerMiPerfil).mockImplementationOnce(() => new Promise((ok) => { responder = () => ok(perfilDe(ANA)); }));
+    await usuario.click(screen.getByRole('button', { name: 'Actualizar estado' }));
+    act(() => avisarSesion(null));
+    await act(async () => responder());
+    // Si la misma persona vuelve a entrar, se ve el esqueleto hasta leer su perfil (no el viejo).
+    // La respuesta tardía decía «habilitado»: si se hubiera guardado, /entrar llevaría al catálogo.
+    let entregar!: (p: Perfil) => void;
+    const lecturas = vi.mocked(cuenta.obtenerMiPerfil).mock.calls.length;
+    vi.mocked(cuenta.obtenerMiPerfil).mockImplementationOnce(() => new Promise((ok) => { entregar = ok; }));
+    act(() => avisarSesion(ANA));
+    await waitFor(() => expect(cuenta.obtenerMiPerfil).toHaveBeenCalledTimes(lecturas + 1));
+    await waitFor(() => expect(document.body.textContent).toMatch(/Comprobando tu sesión…|Cargando tu cuenta…/));
+    expect(screen.queryByRole('heading', { name: 'Cuenta habilitada' })).toBeNull();
+    await act(async () => entregar(perfilDe(ANA, { estado: 'pendiente' })));
+    expect(await screen.findByText('Tu solicitud fue enviada a COCOA. Te avisaremos cuando tu cuenta esté habilitada.')).toBeInTheDocument();
+  });
+
   it('al cambiar de usuario no queda el perfil del anterior', async () => {
     perfiles.u2 = perfilDe(BETO, { estado: 'pendiente' });
     abrir();
@@ -152,6 +244,13 @@ describe('cuentas rechazadas o deshabilitadas', () => {
       expect(avisos()).toHaveTextContent('Tu cuenta no está habilitada para solicitar equipos.');
       expect(within(avisos()).getByRole('link', { name: 'Ver mi cuenta' })).toHaveAttribute('href', '/mi-cuenta');
       expect(carrito.agregarAlCarrito).not.toHaveBeenCalled();
+    });
+
+    it(`CA-1.6 · ${estado} sin nombre: /mi-cuenta muestra el motivo y no pide datos`, async () => {
+      perfiles.u1 = perfilDe(ANA, { estado, nombre: null, carrera: null, motivoRechazo: 'No pertenece a COCOA' });
+      abrir('/mi-cuenta');
+      expect(await screen.findByText('No pertenece a COCOA')).toBeInTheDocument();
+      expect(screen.queryByLabelText('Nombre y apellido')).toBeNull();
     });
 
     it(`CA-1.6 · ${estado} sin nombre: /entrar muestra el motivo antes que «Completa tus datos»`, async () => {
@@ -191,15 +290,33 @@ describe('fallos de red', () => {
     expect(await screen.findByRole('tablist', { name: 'Secciones de administración' })).toBeInTheDocument();
   });
 
-  it('si el carrito responde «Necesitas iniciar sesión.», el aviso trae «Iniciar sesión» con volver=', async () => {
+  it('si el carrito responde «Necesitas iniciar sesión.», «Iniciar sesión» cierra la sesión vieja y deja entrar de nuevo', async () => {
     const usuario = userEvent.setup();
     vi.mocked(carrito.agregarAlCarrito).mockResolvedValue({ ok: false, mensaje: 'Necesitas iniciar sesión.' });
-    abrir('/catalogo?q=tascam');
+    const router = abrir('/catalogo?q=tascam');
     await screen.findByRole('link', { name: 'Ana Pérez, mi cuenta' });
     await usuario.click(await agregar());
     await waitFor(() => expect(avisos()).toHaveTextContent('Inicia sesión para agregar equipos a tu solicitud.'));
-    expect(within(avisos()).getByRole('link', { name: 'Iniciar sesión' }))
-      .toHaveAttribute('href', `/entrar?volver=${encodeURIComponent('/catalogo?q=tascam')}`);
+    await usuario.click(within(avisos()).getByRole('button', { name: 'Iniciar sesión' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
+    expect(router.state.location.search).toBe(`?volver=${encodeURIComponent('/catalogo?q=tascam')}`);
+    expect(cuenta.salir).toHaveBeenCalled();
+    // /entrar muestra el formulario: no devuelve a la persona por una sesión vieja.
+    expect(await screen.findByLabelText('Correo USFQ')).toBeInTheDocument();
+  });
+
+  it('la guarda de /admin muestra «Reintentando…» mientras reintenta y sigue en error si vuelve a fallar', async () => {
+    const usuario = userEvent.setup();
+    perfiles.u1 = new Error('red caída');
+    let terminar!: () => void;
+    abrir('/admin');
+    await screen.findByRole('alert');
+    vi.mocked(cuenta.obtenerMiPerfil).mockImplementationOnce(() => new Promise((_, mal) => { terminar = () => mal(new Error('otra vez')); }));
+    await usuario.click(screen.getByRole('button', { name: 'Reintentar' }));
+    expect(screen.getByRole('button', { name: 'Reintentando…' })).toBeDisabled();
+    await act(async () => terminar());
+    expect(await screen.findByRole('button', { name: 'Reintentar' })).toBeEnabled();
+    expect(document.body).not.toHaveTextContent('solo para el personal de COCOA');
   });
 });
 
