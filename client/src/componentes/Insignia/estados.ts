@@ -16,6 +16,10 @@ export const ESTADOS = {
   no_disponible: { texto: 'No disponible', tono: 'neutro' },
   reservado: { texto: 'Reservado', tono: 'advertencia' },
   mantenimiento: { texto: 'En mantenimiento', tono: 'neutro' },
+  // Cuenta (AGENTS.md, dominio): solo los estados que revisa el administrador
+  cuenta_pendiente: { texto: 'Pendiente', tono: 'advertencia' },
+  cuenta_habilitada: { texto: 'Habilitada', tono: 'exito' },
+  cuenta_rechazada: { texto: 'Rechazada', tono: 'error' },
 } as const satisfies Record<string, { texto: string; tono: Tono }>;
 
 export type EstadoInsignia = keyof typeof ESTADOS;

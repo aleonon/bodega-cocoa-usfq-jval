@@ -1,0 +1,247 @@
+// Pestaña «Cuentas» de /admin (CA-1.5, CA-1.6, CA-1.7): revisar las cuentas que
+// esperan aprobación. Solo «Aprobar» y «Rechazar» (con motivo); toda regla la vuelve
+// a validar la base (approve_account / reject_account).
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import {
+  aprobarCuenta, ErrorCuentasAdmin, listarCuentas, rechazarCuenta,
+  type CuentaAdmin, type EstadoCuentaAdmin, type TipoCuenta,
+} from '../../api/cuentasAdmin';
+import { Boton } from '../../componentes/Boton/Boton';
+import formulario from '../../componentes/carrito/Carrito.module.css';
+import catalogo from '../../componentes/catalogo/Catalogo.module.css';
+import avisos from '../../componentes/cuenta/Cuenta.module.css';
+import { Esqueleto } from '../../componentes/Esqueleto/Esqueleto';
+import { Insignia } from '../../componentes/Insignia/Insignia';
+import type { EstadoInsignia } from '../../componentes/Insignia/estados';
+import { MensajeError } from '../../componentes/MensajeError/MensajeError';
+import estilos from '../../componentes/solicitudes/Solicitudes.module.css';
+import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
+import { fechaHora } from '../../utils/fechas';
+
+export const MOTIVO_MIN = 5;
+export const MOTIVO_MAX = 500;
+const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
+
+const FILTROS: { estado: EstadoCuentaAdmin; texto: string; vacio: string }[] = [
+  { estado: 'pendiente', texto: 'Pendientes', vacio: 'No hay cuentas pendientes.' },
+  { estado: 'habilitado', texto: 'Habilitadas', vacio: 'No hay cuentas habilitadas.' },
+  { estado: 'rechazado', texto: 'Rechazadas', vacio: 'No hay cuentas rechazadas.' },
+];
+const INSIGNIA: Record<EstadoCuentaAdmin, EstadoInsignia> = {
+  pendiente: 'cuenta_pendiente', habilitado: 'cuenta_habilitada', rechazado: 'cuenta_rechazada',
+};
+const TIPOS: Record<TipoCuenta, string> = {
+  estudiante: 'Estudiante', docente_personal: 'Personal o docente', administrador: 'Administrador',
+};
+
+type Carga = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo'; cuentas: CuentaAdmin[] };
+type Resultado = { tono: 'exito' | 'error'; texto: string };
+
+const mensajeDe = (e: unknown) => (e instanceof ErrorCuentasAdmin ? e.message : MENSAJE_GENERICO);
+/** Caracteres como los cuenta la base (char_length), sin espacios al inicio ni al final. */
+const largoMotivo = (texto: string) => [...texto.trim()].length;
+
+type Props = {
+  /** Avisa a la página que cambió el número de pendientes (para «Cuentas (n)»). */
+  alCambiar?: () => void;
+};
+
+export function PestanaCuentas({ alCambiar }: Props) {
+  const [filtro, setFiltro] = useState<EstadoCuentaAdmin>('pendiente');
+  const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' });
+  const [resultado, setResultado] = useState<Resultado | null>(null);
+  const [ocupado, setOcupado] = useState<string | null>(null);
+  const [rechazando, setRechazando] = useState<string | null>(null);
+  const enCurso = useRef(false); // doble clic: corta antes de que React repinte
+  const pedido = useRef(0);
+  const zonaResultado = useRef<HTMLDivElement>(null);
+
+  const cargar = useCallback(async (estado: EstadoCuentaAdmin) => {
+    const n = ++pedido.current;
+    setCarga({ tipo: 'cargando' });
+    try {
+      const cuentas = await listarCuentas(estado);
+      if (n === pedido.current) setCarga({ tipo: 'listo', cuentas });
+    } catch (e) {
+      if (n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) });
+    }
+  }, []);
+
+  useEffect(() => {
+    let vigente = true;
+    const n = ++pedido.current;
+    listarCuentas(filtro).then(
+      (cuentas) => { if (vigente && n === pedido.current) setCarga({ tipo: 'listo', cuentas }); },
+      (e: unknown) => { if (vigente && n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) }); },
+    );
+    return () => { vigente = false; };
+  }, [filtro]);
+
+  // El resultado recibe el foco: la tarjeta acaba de desaparecer de «Pendientes».
+  useEffect(() => { if (resultado) zonaResultado.current?.focus(); }, [resultado]);
+
+  function elegir(estado: EstadoCuentaAdmin) {
+    if (estado === filtro) return;
+    setRechazando(null);
+    setResultado(null);
+    setCarga({ tipo: 'cargando' });
+    setFiltro(estado);
+  }
+
+  /** Ejecuta una acción; si sale bien, saca la cuenta de la lista y avisa. Si falla, la lista no cambia. */
+  async function actuar(id: string, accion: () => Promise<void>, textoExito: string): Promise<boolean> {
+    if (enCurso.current) return false;
+    enCurso.current = true;
+    setOcupado(id);
+    setResultado(null);
+    try {
+      await accion();
+      setCarga((c) => (c.tipo === 'listo' ? { tipo: 'listo', cuentas: c.cuentas.filter((x) => x.id !== id) } : c));
+      setRechazando(null);
+      setResultado({ tono: 'exito', texto: textoExito });
+      alCambiar?.();
+      return true;
+    } catch (e) {
+      setResultado({ tono: 'error', texto: mensajeDe(e) });
+      return false;
+    } finally {
+      enCurso.current = false;
+      setOcupado(null);
+    }
+  }
+
+  const actual = FILTROS.find((f) => f.estado === filtro)!;
+
+  return (
+    <section className={formulario.columna} aria-labelledby="titulo-cuentas-admin">
+      <h2 id="titulo-cuentas-admin" className={formulario.subtitulo}>Cuentas</h2>
+
+      <ul className={catalogo.chips} aria-label="Filtrar cuentas por estado">
+        {FILTROS.map((f) => (
+          <li key={f.estado}>
+            <button type="button" className={catalogo.chip} aria-pressed={filtro === f.estado} onClick={() => elegir(f.estado)}>
+              {f.texto}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {resultado && (
+        <div ref={zonaResultado} tabIndex={-1} role={resultado.tono === 'error' ? 'alert' : 'status'}
+          className={`${avisos.panel} ${avisos[resultado.tono]}`}>
+          <p>{resultado.texto}</p>
+        </div>
+      )}
+
+      {carga.tipo === 'cargando' && <Esqueleto etiqueta="Cargando cuentas…" lineas={4} />}
+      {carga.tipo === 'error' && <MensajeError mensaje={carga.mensaje} onReintentar={() => void cargar(filtro)} />}
+      {carga.tipo === 'listo' && carga.cuentas.length === 0 && <TarjetaVacia nivelTitulo={3} titulo={actual.vacio} />}
+      {carga.tipo === 'listo' && carga.cuentas.length > 0 && (
+        <ul className={estilos.lista}>
+          {carga.cuentas.map((c) => (
+            <li key={c.id}>
+              <TarjetaCuenta
+                cuenta={c}
+                ocupada={ocupado === c.id}
+                bloqueada={ocupado !== null && ocupado !== c.id}
+                rechazando={rechazando === c.id}
+                alAbrirRechazo={() => { setResultado(null); setRechazando(c.id); }}
+                alCancelarRechazo={() => setRechazando(null)}
+                alAprobar={() => actuar(c.id, () => aprobarCuenta(c.id), 'Cuenta habilitada.')}
+                alRechazar={(motivo) => actuar(c.id, () => rechazarCuenta(c.id, motivo), 'Cuenta rechazada.')}
+              />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type PropsTarjeta = {
+  cuenta: CuentaAdmin;
+  ocupada: boolean;
+  bloqueada: boolean;
+  rechazando: boolean;
+  alAbrirRechazo: () => void;
+  alCancelarRechazo: () => void;
+  alAprobar: () => Promise<boolean>;
+  alRechazar: (motivo: string) => Promise<boolean>;
+};
+
+function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo, alCancelarRechazo, alAprobar, alRechazar }: PropsTarjeta) {
+  const id = useId();
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const nombre = cuenta.nombre?.trim() || 'Sin nombre';
+
+  useEffect(() => { if (rechazando) campo.current?.focus(); }, [rechazando]);
+
+  async function confirmarRechazo(evento: FormEvent) {
+    evento.preventDefault();
+    const n = largoMotivo(motivo);
+    if (n < MOTIVO_MIN) {
+      setError(`Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`);
+      campo.current?.focus();
+      return;
+    }
+    if (n > MOTIVO_MAX) {
+      setError(`El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`);
+      campo.current?.focus();
+      return;
+    }
+    setError(null);
+    if (await alRechazar(motivo)) setMotivo('');
+  }
+
+  return (
+    <article className={estilos.tarjeta} aria-labelledby={`${id}-nombre`}>
+      <div className={estilos.cabecera}>
+        <h3 id={`${id}-nombre`} className={estilos.titulo}>{nombre}</h3>
+        <Insignia estado={INSIGNIA[cuenta.estado]} />
+      </div>
+      <p className={estilos.ventana}>
+        <span>{cuenta.correo}</span>
+        <span>{TIPOS[cuenta.tipo]}</span>
+      </p>
+      <p className={estilos.enviada}>Registrada: {fechaHora(cuenta.registradaEn)}</p>
+      {cuenta.estado === 'rechazado' && cuenta.motivoRechazo && (
+        <p className={estilos.motivo}><span className={estilos.etiqueta}>Motivo:</span> {cuenta.motivoRechazo}</p>
+      )}
+
+      {cuenta.estado === 'pendiente' && !rechazando && (
+        <div className={formulario.acciones}>
+          <Boton onClick={() => void alAprobar()} cargando={ocupada} textoCargando="Aprobando…" disabled={bloqueada}
+            aria-label={`Aprobar la cuenta de ${nombre}`}>
+            Aprobar
+          </Boton>
+          <Boton variante="secundario" onClick={alAbrirRechazo} disabled={ocupada || bloqueada}
+            aria-label={`Rechazar la cuenta de ${nombre}`}>
+            Rechazar
+          </Boton>
+        </div>
+      )}
+
+      {cuenta.estado === 'pendiente' && rechazando && (
+        <form className={formulario.campo} onSubmit={confirmarRechazo} noValidate>
+          <label className={formulario.etiqueta} htmlFor={`${id}-motivo`}>Motivo del rechazo</label>
+          <textarea id={`${id}-motivo`} ref={campo} className={formulario.entrada} rows={3} value={motivo}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={`${id}-contador${error ? ` ${id}-error` : ''}`}
+            onChange={(e) => { setMotivo(e.target.value); if (error) setError(null); }} />
+          <p id={`${id}-contador`} className={formulario.ayuda}>
+            {largoMotivo(motivo)}/{MOTIVO_MAX} · La persona lo verá al ingresar. Mínimo {MOTIVO_MIN} caracteres.
+          </p>
+          {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
+          <div className={formulario.acciones}>
+            <Boton type="submit" cargando={ocupada} textoCargando="Rechazando…" disabled={bloqueada}>Confirmar rechazo</Boton>
+            <Boton variante="secundario" onClick={() => { setMotivo(''); setError(null); alCancelarRechazo(); }} disabled={ocupada}>
+              Cancelar
+            </Boton>
+          </div>
+        </form>
+      )}
+    </article>
+  );
+}
