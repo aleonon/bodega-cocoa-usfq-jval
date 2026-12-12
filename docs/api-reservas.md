@@ -265,7 +265,7 @@ else if (!data.ok) mostrarAviso(data.message);   // CA-4.5: quedó vencida
 Rechaza la solicitud completa con motivo y libera sus unidades al momento (CA-4.3).
 
 - **Quién:** administrador habilitado.
-- **Parámetros:** `p_id` `bigint`; `p_reason` `text`, de 5 a 500 caracteres. Se recortan los espacios de los extremos y el mínimo cuenta solo caracteres **visibles**: espacios, tabuladores, saltos de línea, espacios Unicode y el espacio de ancho cero no cuentan (CA-8.6).
+- **Parámetros:** `p_id` `bigint`; `p_reason` `text`, de 5 a 500 caracteres. Se recortan los espacios de los extremos y el mínimo cuenta solo caracteres **visibles**: espacios, tabuladores, saltos de línea, caracteres de control, espacios Unicode y caracteres de ancho cero, de formato o de relleno no cuentan (CA-8.6). Lo mismo vale para `reject_account`.
 - **Devuelve:** `{ ok: true, status: "rechazada", message: null }`. Queda en `audit_log`; la persona recibe el aviso en `email_outbox` y ve el motivo en `my_requests.rejection_reason`.
 - Solo rechaza solicitudes `pendiente`. **Decisión:** no llama a `expire_requests`; una pendiente cuyo inicio ya pasó y que aún no se marcó vencida queda `rechazada` si el administrador la rechaza primero. En ambos casos libera las unidades.
 - **Errores:**

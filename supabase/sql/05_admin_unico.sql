@@ -5,7 +5,11 @@
 --
 --  Crea private.fijar_administrador_unico(p_email): deja a UNA persona como
 --  única administradora. Esa persona ya debe haber entrado con su código: si
---  no, la función aborta sin cambiar nada (nunca deja el sistema sin administrador). Este archivo no lleva ningún correo real: la llamada
+--  no, la función aborta sin cambiar nada: nunca baja al administrador actual si
+--  el nuevo no puede ocupar su lugar. Límite conocido: si un administrador ejecuta
+--  disable_account sobre el nuevo justo mientras esto corre, puede quedar
+--  deshabilitado (cambiar_estado_cuenta no lo impide); se arregla volviendo a
+--  ejecutar esta función. Este archivo no lleva ningún correo real: la llamada
 --  va en una copia local ignorada por git (ver docs/supabase-pasos-manuales.md):
 --
 --    select * from private.fijar_administrador_unico('<correo>');
@@ -31,7 +35,8 @@ end $$;
 -- Todo ocurre en una sola transacción: si algo falla, no queda ningún cambio a
 -- medias. Si el correo elegido no puede quedar como administrador habilitado
 -- (no tiene cuenta, no confirmó su código o la creó con contraseña), ABORTA
--- antes de tocar nada: nunca deja el sistema sin administrador.
+-- antes de tocar nada: nunca baja al administrador actual si el nuevo no puede
+-- ocupar su lugar.
 create or replace function private.fijar_administrador_unico(p_email text)
 returns table (correo text, accion text)
 language plpgsql
@@ -156,7 +161,7 @@ begin
   end if;
 
   -- 7. Comprobación final. Si el correo elegido no quedó administrador
-  --    habilitado, se aborta todo: nunca queda el sistema sin administrador.
+  --    habilitado, se aborta todo (segunda barrera del chequeo previo).
   if not exists (select 1 from public.profiles p
                   where p.email = v_correo
                     and p.user_type = 'administrador' and p.status = 'habilitado') then

@@ -135,6 +135,10 @@ Errores posibles. En todos, **no se cambia nada** y el administrador actual sigu
 | «… su cuenta se creó con contraseña (bórrala en Authentication → Users). …» | Borra esa cuenta en **Authentication → Users**, que entre de nuevo con código y vuelve a ejecutar la línea |
 | «El correo «…» no es de un dominio permitido…» | Revisa el correo |
 | «Otra cuenta pasó a administrador mientras se ejecutaba…» | Vuelve a ejecutarla |
+| «No se puede quitar el rol a «…»: su dominio ya no está en allowed_email_domains…» | Vuelve a agregar ese dominio en `allowed_email_domains` o pide ayuda al equipo |
+| «Esta función solo se ejecuta desde el SQL Editor de Supabase.» | Ejecútala desde el **SQL Editor**, no desde la web ni con una clave |
+
+**Límite conocido:** mientras corre la función, no deshabilites cuentas desde /admin. Si alguien deshabilita al nuevo administrador justo en ese momento, puede quedar deshabilitado y sin otro administrador habilitado. Se arregla volviendo a ejecutar la línea.
 
 ### Cómo comprobar
 
