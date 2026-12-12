@@ -35,10 +35,16 @@ export function Avisos({ children }: { children: ReactNode }) {
             onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPausado(false); }}>
             <p className={estilos.texto}>{aviso.texto}</p>
             <div className={estilos.acciones}>
-              {aviso.accion && (
+              {aviso.accion && 'a' in aviso.accion && (
                 <Link className={clasesBoton('principal')} to={aviso.accion.a} onClick={() => { setAviso(null); setPausado(false); }}>
                   {aviso.accion.texto}
                 </Link>
+              )}
+              {aviso.accion && 'alPulsar' in aviso.accion && (
+                <button type="button" className={clasesBoton('principal')}
+                  onClick={() => { const accion = aviso.accion; setAviso(null); setPausado(false); if (accion && 'alPulsar' in accion) accion.alPulsar(); }}>
+                  {aviso.accion.texto}
+                </button>
               )}
               <button type="button" className={estilos.cerrar} onClick={() => { setAviso(null); setPausado(false); }} aria-label="Cerrar aviso">
                 ✕

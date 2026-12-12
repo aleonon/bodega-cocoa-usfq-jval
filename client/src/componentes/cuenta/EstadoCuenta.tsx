@@ -1,12 +1,20 @@
 import { Link } from 'react-router-dom';
 import type { Perfil } from '../../api/cuenta';
 import { clasesBoton } from '../Boton/clasesBoton';
+import { useState } from 'react';
+import { Boton } from '../Boton/Boton';
 import estilos from './Cuenta.module.css';
 
 export const TEXTO_PENDIENTE = 'Tu solicitud fue enviada a COCOA. Te avisaremos cuando tu cuenta esté habilitada.';
 
+type Props = {
+  perfil: Perfil;
+  /** Vuelve a leer el perfil: muestra «Actualizar estado» en una cuenta pendiente. */
+  alActualizar?: () => Promise<void> | void;
+};
+
 /** Explica el estado de la cuenta (CA-1.2). El estado viene de la base, no del navegador. */
-export function EstadoCuenta({ perfil }: { perfil: Perfil }) {
+export function EstadoCuenta({ perfil, alActualizar }: Props) {
   switch (perfil.estado) {
     case 'pendiente':
       return (
@@ -14,6 +22,7 @@ export function EstadoCuenta({ perfil }: { perfil: Perfil }) {
           <h2 id="titulo-estado" className={estilos.titulo}>Cuenta en revisión</h2>
           <p>{TEXTO_PENDIENTE}</p>
           <div className={estilos.acciones}>
+            {alActualizar && <BotonActualizar alActualizar={alActualizar} />}
             <Link className={clasesBoton('secundario')} to="/catalogo">Explorar catálogo</Link>
           </div>
         </section>
@@ -55,4 +64,15 @@ export function EstadoCuenta({ perfil }: { perfil: Perfil }) {
         </section>
       );
   }
+}
+
+/** «Actualizar estado»: relee el perfil; mientras espera no se puede volver a pulsar. */
+function BotonActualizar({ alActualizar }: { alActualizar: () => Promise<void> | void }) {
+  const [cargando, setCargando] = useState(false);
+  return (
+    <Boton variante="principal" cargando={cargando} textoCargando="Actualizando…"
+      onClick={async () => { setCargando(true); try { await alActualizar(); } finally { setCargando(false); } }}>
+      Actualizar estado
+    </Boton>
+  );
 }

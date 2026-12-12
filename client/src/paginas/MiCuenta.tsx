@@ -30,7 +30,7 @@ export function MiCuenta() {
       ) : (
         <CompletarPerfil idUsuario={perfil.id} alGuardar={recargarPerfil} />
       )}
-      <EstadoCuenta perfil={perfil} />
+      <EstadoCuenta perfil={perfil} alActualizar={recargarPerfil} />
     </div>
   );
 }

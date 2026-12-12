@@ -5,6 +5,7 @@ import { Navigate, useLocation } from 'react-router-dom';
 import { useAviso } from '../../estado/avisos';
 import { useSesion } from '../../estado/Sesion';
 import { Esqueleto } from '../Esqueleto/Esqueleto';
+import { MensajeError } from '../MensajeError/MensajeError';
 
 /** Pide sesión: sin ella, lleva a /entrar y vuelve aquí después. */
 export function RequiereSesion({ children }: { children: ReactNode }) {
@@ -18,10 +19,18 @@ export function RequiereSesion({ children }: { children: ReactNode }) {
   return <>{children}</>;
 }
 
-/** Solo administradores habilitados (según su perfil en la base). El resto va a / con aviso. */
+/**
+ * Solo administradores habilitados (según su perfil en la base). El resto va a / con aviso.
+ * Si no se pudo leer el perfil (red), NO se afirma que la persona no sea del personal:
+ * se muestra el error con «Reintentar».
+ */
 export function SoloAdmin({ children }: { children: ReactNode }) {
-  const { esAdmin, cargando } = useSesion();
+  const { esAdmin, cargando, errorPerfil, recargarPerfil } = useSesion();
   if (cargando) return <Esqueleto etiqueta="Comprobando tu sesión…" />;
+  if (errorPerfil) {
+    return <MensajeError mensaje="No pudimos comprobar tu cuenta. Revisa tu conexión e inténtalo de nuevo."
+      onReintentar={() => void recargarPerfil()} />;
+  }
   if (!esAdmin) return <RedirigirConAviso texto="Esa sección es solo para el personal de COCOA." />;
   return <>{children}</>;
 }

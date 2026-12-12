@@ -2,8 +2,11 @@ import { createContext, useContext } from 'react';
 
 export type Aviso = {
   texto: string;
-  /** Acción opcional, por ejemplo «Iniciar sesión» → /entrar?volver=… */
-  accion?: { texto: string; a: string };
+  /**
+   * Acción opcional: un enlace (`a`, p. ej. «Iniciar sesión» → /entrar?volver=…)
+   * o un botón (`alPulsar`, p. ej. «Actualizar estado»). Al usarla, el aviso se cierra.
+   */
+  accion?: { texto: string; a: string } | { texto: string; alPulsar: () => void };
 };
 
 /** Muestra un aviso global (role="status") que se cierra solo a los 8 segundos. */

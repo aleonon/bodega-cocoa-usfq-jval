@@ -1,5 +1,5 @@
 /* eslint-disable react-refresh/only-export-components -- el encargo pide el proveedor y useSesion() en este archivo */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { escucharSesion, obtenerMiPerfil, obtenerSesion, salir as salirApi, type Perfil, type Usuario } from '../api/cuenta';
 
 export type Sesion = {
@@ -10,6 +10,8 @@ export type Sesion = {
   esAdmin: boolean;
   /** true mientras se averigua si hay sesión o se carga el perfil. */
   cargando: boolean;
+  /** true si hay sesión pero no se pudo leer el perfil (p. ej. sin red). Se arregla con recargarPerfil. */
+  errorPerfil: boolean;
   recargarPerfil: () => Promise<void>;
   /** Devuelve false si la sesión solo se cerró en este navegador (sin respuesta del servidor). */
   salir: () => Promise<boolean>;
@@ -17,10 +19,16 @@ export type Sesion = {
 
 const ContextoSesion = createContext<Sesion | null>(null);
 
+/** Mínimo entre dos relecturas automáticas del perfil al volver a la pestaña. */
+export const ESPERA_RELECTURA_MS = 10_000;
+
+type EstadoPerfil = { id: string; datos: Perfil | null; error: boolean };
+
 export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
   const [sesionLista, setSesionLista] = useState(false);
-  const [perfil, setPerfil] = useState<{ id: string; datos: Perfil | null } | null>(null);
+  const [perfil, setPerfil] = useState<EstadoPerfil | null>(null);
+  const ultimaLectura = useRef(0);
 
   // Sesión guardada al cargar y cambios posteriores (entrar, salir, otra pestaña).
   useEffect(() => {
@@ -35,6 +43,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       // Callback síncrono: solo actualiza estado. El perfil se carga en otro efecto.
       llegoEvento = true;
       setUsuario((anterior) => (anterior?.id === u?.id ? anterior : u));
+      if (!u) setPerfil(null); // SIGNED_OUT: no queda ningún dato de la sesión anterior
       setSesionLista(true);
     });
     return () => { vigente = false; dejarDeEscuchar(); };
@@ -46,21 +55,45 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!idUsuario) return;
     let vigente = true;
+    ultimaLectura.current = Date.now();
     obtenerMiPerfil(idUsuario).then(
-      (datos) => { if (vigente) setPerfil({ id: idUsuario, datos }); },
-      () => { if (vigente) setPerfil({ id: idUsuario, datos: null }); },
+      (datos) => { if (vigente) setPerfil({ id: idUsuario, datos, error: false }); },
+      () => { if (vigente) setPerfil({ id: idUsuario, datos: null, error: true }); },
     );
     return () => { vigente = false; };
   }, [idUsuario]);
 
+  /**
+   * Vuelve a leer el perfil (p. ej. tras «Actualizar estado»). Sin esqueleto: el perfil
+   * anterior sigue a la vista hasta que llega el nuevo; si falla y ya había uno, se conserva.
+   */
   const recargarPerfil = useCallback(async () => {
     if (!idUsuario) return;
+    ultimaLectura.current = Date.now();
     try {
-      setPerfil({ id: idUsuario, datos: await obtenerMiPerfil(idUsuario) });
+      const datos = await obtenerMiPerfil(idUsuario);
+      setPerfil((p) => (p && p.id !== idUsuario ? p : { id: idUsuario, datos, error: false }));
     } catch {
-      setPerfil({ id: idUsuario, datos: null });
+      setPerfil((p) => (p && p.id === idUsuario && p.datos ? p : { id: idUsuario, datos: null, error: true }));
     }
   }, [idUsuario]);
+
+  // Al volver a la pestaña (p. ej. tras esperar la aprobación), se relee el perfil:
+  // una cuenta recién habilitada se nota sin recargar la página. Como mucho cada 10 s.
+  useEffect(() => {
+    if (!idUsuario) return;
+    const alVolver = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - ultimaLectura.current < ESPERA_RELECTURA_MS) return;
+      void recargarPerfil();
+    };
+    document.addEventListener('visibilitychange', alVolver);
+    window.addEventListener('focus', alVolver);
+    return () => {
+      document.removeEventListener('visibilitychange', alVolver);
+      window.removeEventListener('focus', alVolver);
+    };
+  }, [idUsuario, recargarPerfil]);
 
   const salir = useCallback(async () => {
     const completo = await salirApi(); // si falla del todo, lanza y la sesión sigue
@@ -79,6 +112,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
       puedeSolicitar: datos?.estado === 'habilitado',
       esAdmin: datos?.tipo === 'administrador' && datos.estado === 'habilitado',
       cargando: !sesionLista || cargandoPerfil,
+      errorPerfil: !cargandoPerfil && idUsuario !== null && !datos && perfil?.error === true,
       recargarPerfil,
       salir,
     };
@@ -93,6 +127,6 @@ export function useSesion(): Sesion {
 }
 
 const SIN_SESION: Sesion = {
-  usuario: null, perfil: null, puedeSolicitar: false, esAdmin: false, cargando: false,
+  usuario: null, perfil: null, puedeSolicitar: false, esAdmin: false, cargando: false, errorPerfil: false,
   recargarPerfil: async () => {}, salir: async () => true,
 };
