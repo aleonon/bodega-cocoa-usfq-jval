@@ -3,7 +3,7 @@ import { guardarNombreCarrera, MAX_TEXTO_PERFIL } from '../../api/cuenta';
 import { Boton } from '../Boton/Boton';
 import estilos from './Cuenta.module.css';
 
-type Props = { idUsuario: string; alGuardar: () => Promise<void> | void };
+type Props = { idUsuario: string; alGuardar: () => Promise<unknown> | void };
 
 /** Primera vez: nombre y carrera (máx. 120). Solo actualiza esas dos columnas. */
 export function CompletarPerfil({ idUsuario, alGuardar }: Props) {

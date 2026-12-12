@@ -12,7 +12,8 @@ export type Sesion = {
   cargando: boolean;
   /** true si hay sesión pero no se pudo leer el perfil (p. ej. sin red). Se arregla con recargarPerfil. */
   errorPerfil: boolean;
-  recargarPerfil: () => Promise<void>;
+  /** Relee el perfil. `ok: false` si falló la lectura; `perfil` es el resultado (o null). */
+  recargarPerfil: () => Promise<{ ok: boolean; perfil: Perfil | null }>;
   /** Devuelve false si la sesión solo se cerró en este navegador (sin respuesta del servidor). */
   salir: () => Promise<boolean>;
 };
@@ -29,6 +30,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [sesionLista, setSesionLista] = useState(false);
   const [perfil, setPerfil] = useState<EstadoPerfil | null>(null);
   const ultimaLectura = useRef(0);
+  // Usuario vigente: una respuesta que llega cuando la sesión ya cambió se descarta.
+  const usuarioVigente = useRef<string | null>(null);
 
   // Sesión guardada al cargar y cambios posteriores (entrar, salir, otra pestaña).
   useEffect(() => {
@@ -50,6 +53,7 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   }, []);
 
   const idUsuario = usuario?.id ?? null;
+  useEffect(() => { usuarioVigente.current = idUsuario; }, [idUsuario]);
 
   // Perfil del usuario actual. `vigente` descarta respuestas de una sesión anterior.
   useEffect(() => {
@@ -67,14 +71,24 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
    * Vuelve a leer el perfil (p. ej. tras «Actualizar estado»). Sin esqueleto: el perfil
    * anterior sigue a la vista hasta que llega el nuevo; si falla y ya había uno, se conserva.
    */
-  const recargarPerfil = useCallback(async () => {
-    if (!idUsuario) return;
+  const recargarPerfil = useCallback(async (): Promise<{ ok: boolean; perfil: Perfil | null }> => {
+    const id = idUsuario;
+    if (!id) return { ok: false, perfil: null };
     ultimaLectura.current = Date.now();
     try {
-      const datos = await obtenerMiPerfil(idUsuario);
-      setPerfil((p) => (p && p.id !== idUsuario ? p : { id: idUsuario, datos, error: false }));
+      const datos = await obtenerMiPerfil(id);
+      if (usuarioVigente.current !== id) return { ok: false, perfil: null }; // otra sesión o SIGNED_OUT
+      setPerfil({ id, datos, error: false });
+      return { ok: true, perfil: datos };
     } catch {
-      setPerfil((p) => (p && p.id === idUsuario && p.datos ? p : { id: idUsuario, datos: null, error: true }));
+      if (usuarioVigente.current !== id) return { ok: false, perfil: null };
+      // Si ya había un perfil de esta persona, se conserva (una relectura fallida no la deshabilita).
+      let anterior: Perfil | null = null;
+      setPerfil((p) => {
+        if (p && p.id === id && p.datos) { anterior = p.datos; return p; }
+        return { id, datos: null, error: true };
+      });
+      return { ok: false, perfil: anterior };
     }
   }, [idUsuario]);
 
@@ -128,5 +142,5 @@ export function useSesion(): Sesion {
 
 const SIN_SESION: Sesion = {
   usuario: null, perfil: null, puedeSolicitar: false, esAdmin: false, cargando: false, errorPerfil: false,
-  recargarPerfil: async () => {}, salir: async () => true,
+  recargarPerfil: async () => ({ ok: false, perfil: null }), salir: async () => true,
 };

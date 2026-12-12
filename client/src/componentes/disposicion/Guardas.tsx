@@ -1,6 +1,6 @@
 // Guardas de ruta: SOLO comodidad de navegación. La seguridad real la imponen
 // RLS y las funciones de la base (AGENTS.md).
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAviso } from '../../estado/avisos';
 import { useSesion } from '../../estado/Sesion';
@@ -26,10 +26,12 @@ export function RequiereSesion({ children }: { children: ReactNode }) {
  */
 export function SoloAdmin({ children }: { children: ReactNode }) {
   const { esAdmin, cargando, errorPerfil, recargarPerfil } = useSesion();
+  const [reintentando, setReintentando] = useState(false);
   if (cargando) return <Esqueleto etiqueta="Comprobando tu sesión…" />;
   if (errorPerfil) {
     return <MensajeError mensaje="No pudimos comprobar tu cuenta. Revisa tu conexión e inténtalo de nuevo."
-      onReintentar={() => void recargarPerfil()} />;
+      reintentando={reintentando}
+      onReintentar={async () => { setReintentando(true); try { await recargarPerfil(); } finally { setReintentando(false); } }} />;
   }
   if (!esAdmin) return <RedirigirConAviso texto="Esa sección es solo para el personal de COCOA." />;
   return <>{children}</>;

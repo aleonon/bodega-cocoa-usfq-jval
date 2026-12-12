@@ -10,7 +10,7 @@ export const TEXTO_PENDIENTE = 'Tu solicitud fue enviada a COCOA. Te avisaremos 
 type Props = {
   perfil: Perfil;
   /** Vuelve a leer el perfil: muestra «Actualizar estado» en una cuenta pendiente. */
-  alActualizar?: () => Promise<void> | void;
+  alActualizar?: () => Promise<{ ok: boolean } | void> | void;
 };
 
 /** Explica el estado de la cuenta (CA-1.2). El estado viene de la base, no del navegador. */
@@ -66,13 +66,31 @@ export function EstadoCuenta({ perfil, alActualizar }: Props) {
   }
 }
 
-/** «Actualizar estado»: relee el perfil; mientras espera no se puede volver a pulsar. */
-function BotonActualizar({ alActualizar }: { alActualizar: () => Promise<void> | void }) {
+/**
+ * «Actualizar estado»: relee el perfil; mientras espera no se puede volver a pulsar.
+ * Si la cuenta cambió, este panel desaparece; si no, dice qué pasó.
+ */
+function BotonActualizar({ alActualizar }: { alActualizar: () => Promise<{ ok: boolean } | void> | void }) {
   const [cargando, setCargando] = useState(false);
+  const [resultado, setResultado] = useState<string | null>(null);
+  async function actualizar() {
+    setCargando(true);
+    setResultado(null);
+    try {
+      const r = await alActualizar();
+      setResultado(r && r.ok === false
+        ? 'No pudimos actualizar el estado de tu cuenta. Inténtalo de nuevo.'
+        : 'Tu cuenta sigue en revisión.');
+    } finally {
+      setCargando(false);
+    }
+  }
   return (
-    <Boton variante="principal" cargando={cargando} textoCargando="Actualizando…"
-      onClick={async () => { setCargando(true); try { await alActualizar(); } finally { setCargando(false); } }}>
-      Actualizar estado
-    </Boton>
+    <>
+      <Boton variante="principal" cargando={cargando} textoCargando="Actualizando…" onClick={() => void actualizar()}>
+        Actualizar estado
+      </Boton>
+      <p role="status" className={estilos.ayuda}>{resultado}</p>
+    </>
   );
 }
