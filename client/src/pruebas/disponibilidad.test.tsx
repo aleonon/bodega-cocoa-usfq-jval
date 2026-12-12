@@ -1,0 +1,238 @@
+// Calendario de disponibilidad del catálogo (CA-6.3, CA-6.4) con la API simulada.
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { createMemoryRouter, RouterProvider } from 'react-router-dom';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as api from '../api/catalogo';
+import type { Kit, Producto } from '../api/catalogo';
+import * as cuenta from '../api/cuenta';
+import type { Perfil } from '../api/cuenta';
+import { rutas } from '../rutas';
+import { errorDeRango, kitsDisponibles } from '../utils/disponibilidad';
+
+vi.mock('../api/catalogo', async (original) => {
+  const real = await original<typeof import('../api/catalogo')>();
+  return {
+    ErrorCatalogo: real.ErrorCatalogo, ErrorDisponibilidad: real.ErrorDisponibilidad,
+    listarProductos: vi.fn(), listarCategorias: vi.fn(async () => []), listarKits: vi.fn(),
+    obtenerProducto: vi.fn(async () => null), obtenerKit: vi.fn(async () => null), consultarDisponibilidad: vi.fn(),
+  };
+});
+vi.mock('../api/carrito', async (original) => {
+  const real = await original<typeof import('../api/carrito')>();
+  return {
+    ...real,
+    leerHorario: vi.fn(async () => ({ intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null })),
+  };
+});
+vi.mock('../api/cuenta', async (original) => {
+  const real = await original<typeof import('../api/cuenta')>();
+  return { ...real, obtenerSesion: vi.fn(), escucharSesion: vi.fn(() => () => {}), obtenerMiPerfil: vi.fn() };
+});
+
+const PRODUCTOS: Producto[] = [
+  { id: 1, nombre: 'Sony FX3', slug: 'sony-fx3', categoria: 'Cámaras', marca: 'Sony', imagenUrl: null, unidades: 3 },
+  { id: 2, nombre: 'Trípode Manfrotto', slug: 'tripode', categoria: 'Trípodes', marca: 'Manfrotto', imagenUrl: null, unidades: 6 },
+  { id: 3, nombre: 'Godox SK400', slug: 'godox', categoria: 'Luces', marca: 'Godox', imagenUrl: null, unidades: 2 },
+];
+const KITS: Kit[] = [
+  { id: 10, nombre: 'KIT Cámara', slug: 'kit-camara', descripcion: null, imagenUrl: null,
+    componentes: [{ productoId: 1, nombre: 'Sony FX3', cantidad: 1, slug: 'sony-fx3' }, { productoId: 2, nombre: 'Trípode Manfrotto', cantidad: 2, slug: 'tripode' }] },
+  { id: 11, nombre: 'KIT Luces', slug: 'kit-luces', descripcion: null, imagenUrl: null,
+    componentes: [{ productoId: 3, nombre: 'Godox SK400', cantidad: 2, slug: 'godox' }] },
+];
+// Rango futuro, en hora de Ecuador (UTC−5).
+const DESDE = '2030-01-15T10:00:00-05:00';
+const HASTA = '2030-01-15T12:00:00-05:00';
+const conRango = (extra = '') => `/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent(HASTA)}${extra}`;
+// Libres en el rango: FX3 3, trípode 3, Godox 0.
+const LIBRES = new Map([[1, 3], [2, 3], [3, 0]]);
+const habilitado = (cambios: Partial<Perfil> = {}): Perfil => ({
+  id: 'u1', correo: 'ana@estud.usfq.edu.ec', nombre: 'Ana', carrera: 'Cine', tipo: 'estudiante', estado: 'habilitado', motivoRechazo: null, ...cambios,
+});
+
+beforeEach(() => {
+  vi.mocked(api.listarProductos).mockReset().mockResolvedValue(PRODUCTOS);
+  vi.mocked(api.listarKits).mockReset().mockResolvedValue(KITS);
+  vi.mocked(api.consultarDisponibilidad).mockReset().mockResolvedValue(LIBRES);
+  vi.mocked(cuenta.obtenerSesion).mockResolvedValue({ id: 'u1', correo: 'ana@estud.usfq.edu.ec' });
+  vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(habilitado());
+});
+
+function abrir(url: string) {
+  const router = createMemoryRouter(rutas, { initialEntries: [url] });
+  render(<RouterProvider router={router} />);
+  return router;
+}
+const enTarjeta = (nombre: string) => within(screen.getAllByRole('article').find((a) => within(a).getByRole('heading').textContent === nombre)!);
+
+describe('cuentas de la disponibilidad', () => {
+  it('kit: el componente más escaso manda (producto × cantidad)', () => {
+    expect(kitsDisponibles(KITS[0]!, LIBRES)).toBe(1); // FX3 3/1 = 3; trípode 3/2 = 1 → 1
+    expect(kitsDisponibles(KITS[1]!, LIBRES)).toBe(0); // Godox 0/2 = 0
+    expect(kitsDisponibles(KITS[0]!, new Map([[1, 3]]))).toBeNull(); // falta un dato: no se afirma nada
+  });
+  it('rango inválido: fin antes del inicio o inicio en el pasado', () => {
+    const ahora = Date.parse('2030-01-01T00:00:00Z');
+    expect(errorDeRango(DESDE, HASTA, ahora)).toBeNull();
+    expect(errorDeRango(HASTA, DESDE, ahora)).toBe('La fecha de fin debe ser posterior a la de inicio.');
+    expect(errorDeRango('2020-01-15T10:00:00-05:00', '2020-01-15T12:00:00-05:00', ahora)).toBe('El inicio debe ser en el futuro.');
+  });
+});
+
+describe('CA-6.3 · calendario al inicio del catálogo', () => {
+  it('sin rango no muestra disponibilidad ni consulta', async () => {
+    abrir('/catalogo');
+    expect(await screen.findByRole('region', { name: 'Disponibilidad por fechas' })).toBeInTheDocument();
+    await screen.findByText('3 equipos');
+    expect(screen.queryByText(/Disponible/)).toBeNull();
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+
+  it('con rango: UNA consulta y cada equipo dice «Disponible (N)» o «No disponible»', async () => {
+    abrir(conRango());
+    await waitFor(() => expect(enTarjeta('Sony FX3').getByText('Disponible (3)')).toBeInTheDocument());
+    expect(enTarjeta('Godox SK400').getByText('No disponible')).toBeInTheDocument();
+    expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1);
+    expect(api.consultarDisponibilidad).toHaveBeenCalledWith([1, 2, 3], DESDE, HASTA); // equipos + componentes, sin repetir
+  });
+
+  it('kit con un componente sin stock: «No disponible»; el otro, «Disponible (1)»', async () => {
+    abrir(conRango('&seccion=kits'));
+    await waitFor(() => expect(enTarjeta('KIT Cámara').getByText('Disponible (1)')).toBeInTheDocument());
+    expect(enTarjeta('KIT Luces').getByText('No disponible')).toBeInTheDocument();
+  });
+
+  it('«Solo disponibles» filtra equipos y kits y queda en la URL', async () => {
+    const usuario = userEvent.setup();
+    const router = abrir(conRango());
+    await usuario.click(await screen.findByRole('button', { name: 'Solo disponibles' }));
+    expect(screen.getByRole('button', { name: 'Solo disponibles' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Godox SK400' })).toBeNull());
+    expect(screen.getByText('2 equipos')).toBeInTheDocument();
+    expect(new URLSearchParams(router.state.location.search).get('solo')).toBe('1');
+    await usuario.click(screen.getByRole('tab', { name: /^Kits/ }));
+    await screen.findByText('1 kit');
+    expect(screen.getByRole('heading', { name: 'KIT Cámara' })).toBeInTheDocument();
+  });
+
+  it('elegir un rango válido en el formulario lo pone en la URL (ISO) y consulta', async () => {
+    const router = abrir('/catalogo');
+    const region = await screen.findByRole('region', { name: 'Disponibilidad por fechas' });
+    const r = within(region);
+    fireEvent.change(await r.findByLabelText('Retiro: fecha'), { target: { value: '2030-01-15' } });
+    fireEvent.change(r.getByLabelText('Retiro: hora'), { target: { value: '10:00' } });
+    fireEvent.change(r.getByLabelText('Devolución: fecha'), { target: { value: '2030-01-15' } });
+    fireEvent.change(r.getByLabelText('Devolución: hora'), { target: { value: '12:00' } });
+    await userEvent.click(r.getByRole('button', { name: 'Consultar disponibilidad' }));
+    await waitFor(() => expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1));
+    const p = new URLSearchParams(router.state.location.search);
+    expect([p.get('desde'), p.get('hasta')]).toEqual([DESDE, HASTA]);
+  });
+
+  it('rango inválido (fin antes del inicio): error junto al campo y no consulta', async () => {
+    abrir('/catalogo');
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    fireEvent.change(await r.findByLabelText('Retiro: fecha'), { target: { value: '2030-01-15' } });
+    fireEvent.change(r.getByLabelText('Retiro: hora'), { target: { value: '12:00' } });
+    fireEvent.change(r.getByLabelText('Devolución: fecha'), { target: { value: '2030-01-15' } });
+    fireEvent.change(r.getByLabelText('Devolución: hora'), { target: { value: '10:00' } });
+    await userEvent.click(r.getByRole('button', { name: 'Consultar disponibilidad' }));
+    expect(r.getByRole('alert')).toHaveTextContent('La fecha de fin debe ser posterior a la de inicio.');
+    expect(r.getByLabelText('Retiro: fecha')).toHaveAttribute('aria-invalid', 'true');
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+
+  it('un enlace con un rango ya pasado muestra el error y no consulta', async () => {
+    abrir(`/catalogo?desde=${encodeURIComponent('2020-01-15T10:00:00-05:00')}&hasta=${encodeURIComponent('2020-01-15T12:00:00-05:00')}`);
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r.findByRole('alert')).toHaveTextContent('El inicio debe ser en el futuro.');
+    await screen.findByText('3 equipos');
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+
+  it('la URL conserva el rango al cambiar de sección y al buscar', async () => {
+    const usuario = userEvent.setup();
+    const router = abrir(conRango());
+    await usuario.click(await screen.findByRole('tab', { name: /^Kits/ }));
+    await usuario.type(screen.getByLabelText('Buscar kit'), 'luces');
+    const p = new URLSearchParams(router.state.location.search);
+    expect([p.get('desde'), p.get('hasta'), p.get('seccion'), p.get('q')]).toEqual([DESDE, HASTA, 'kits', 'luces']);
+    expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1); // buscar no vuelve a consultar
+  });
+});
+
+describe('estados', () => {
+  it('consultando: esqueleto en las tarjetas; luego el resultado', async () => {
+    let responder!: (m: Map<number, number>) => void;
+    vi.mocked(api.consultarDisponibilidad).mockReturnValueOnce(new Promise((r) => { responder = r; }));
+    abrir(conRango());
+    await screen.findByText('3 equipos');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Consultando disponibilidad…' })).toBeDisabled());
+    expect(screen.getAllByRole('article')[0]!.querySelector('[class*="consultando"]')).not.toBeNull();
+    await act(async () => responder(LIBRES));
+    expect(await enTarjeta('Sony FX3').findByText('Disponible (3)')).toBeInTheDocument();
+  });
+
+  it('error con «Reintentar» que vuelve a consultar', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(api.consultarDisponibilidad).mockRejectedValueOnce(
+      new api.ErrorDisponibilidad('No pudimos consultar la disponibilidad. Revisa tu conexión e inténtalo de nuevo.', 'otro'));
+    abrir(conRango());
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r.findByRole('alert')).toHaveTextContent('No pudimos consultar la disponibilidad.');
+    await usuario.click(r.getByRole('button', { name: 'Reintentar' }));
+    expect(await enTarjeta('Sony FX3').findByText('Disponible (3)')).toBeInTheDocument();
+    expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(2);
+  });
+
+  it('sin resultados con «Solo disponibles»', async () => {
+    vi.mocked(api.consultarDisponibilidad).mockResolvedValue(new Map([[1, 0], [2, 0], [3, 0]]));
+    abrir(conRango('&solo=1'));
+    expect(await screen.findByText('No encontramos equipos con esos filtros. Quita un filtro o explora otra categoría.')).toBeInTheDocument();
+  });
+
+  it('una respuesta vieja no pisa la del rango nuevo', async () => {
+    let viejo!: (m: Map<number, number>) => void;
+    vi.mocked(api.consultarDisponibilidad)
+      .mockReturnValueOnce(new Promise((r) => { viejo = r; }))
+      .mockResolvedValueOnce(new Map([[1, 1], [2, 1], [3, 1]]));
+    const router = abrir(conRango());
+    await waitFor(() => expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1));
+    const nuevoHasta = '2030-01-15T14:00:00-05:00';
+    await act(async () => { await router.navigate(`/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent(nuevoHasta)}`); });
+    expect(await enTarjeta('Sony FX3').findByText('Disponible (1)')).toBeInTheDocument();
+    await act(async () => viejo(new Map([[1, 9], [2, 9], [3, 9]])));
+    expect(enTarjeta('Sony FX3').queryByText('Disponible (9)')).toBeNull();
+    expect(enTarjeta('Sony FX3').getByText('Disponible (1)')).toBeInTheDocument();
+  });
+});
+
+describe('CA-6.4 · sin sesión o sin cuenta habilitada', () => {
+  it('sin sesión el calendario se ve, pero en vez de la disponibilidad pide iniciar sesión (y no consulta)', async () => {
+    vi.mocked(cuenta.obtenerSesion).mockResolvedValue(null);
+    abrir(conRango());
+    const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
+    expect(await r.findByText('Inicia sesión para ver la disponibilidad por fechas.')).toBeInTheDocument();
+    expect(r.getByRole('link', { name: 'Iniciar sesión' }))
+      .toHaveAttribute('href', `/entrar?volver=${encodeURIComponent(conRango())}`);
+    expect(await r.findByLabelText('Retiro: fecha')).toBeInTheDocument();
+    await screen.findByText('3 equipos');
+    expect(screen.queryByText(/Disponible \(/)).toBeNull();
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+
+  it('cuenta pendiente: lo explica y no consulta', async () => {
+    vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(habilitado({ estado: 'pendiente' }));
+    abrir(conRango());
+    expect(await screen.findByText(/Tu cuenta está en revisión/)).toBeInTheDocument();
+    expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
+  });
+
+  it('si la base responde que hace falta sesión, se muestra el mismo aviso', async () => {
+    vi.mocked(api.consultarDisponibilidad).mockRejectedValue(new api.ErrorDisponibilidad('Inicia sesión para ver la disponibilidad por fechas.', 'sesion'));
+    abrir(conRango());
+    expect(await screen.findByText('Inicia sesión para ver la disponibilidad por fechas.')).toBeInTheDocument();
+  });
+});
+

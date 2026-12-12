@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Consulta = { tabla: string; columnas: string; filtros: string[] };
 const consultas: Consulta[] = [];
+const llamadasRpc: [string, unknown][] = [];
+let respuestaRpc: { data: unknown; error: unknown } = { data: [], error: null };
 let respuestas: Record<string, { data: unknown; error: unknown }> = {};
 
 vi.mock('../api/supabase', () => ({
@@ -23,6 +25,7 @@ vi.mock('../api/supabase', () => ({
       };
       return cadena;
     },
+    rpc: vi.fn(async (f: string, p: unknown) => { llamadasRpc.push([f, p]); return respuestaRpc; }),
   },
 }));
 
@@ -86,5 +89,24 @@ describe('api/catalogo.ts', () => {
     const error = await api.listarProductos().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(api.ErrorCatalogo);
     expect((error as Error).message).toBe('No pudimos cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.');
+  });
+});
+
+describe('consultarDisponibilidad (CA-6.3)', () => {
+  it('UNA llamada a get_availability con todos los ids y el rango; devuelve libres por producto', async () => {
+    llamadasRpc.length = 0;
+    respuestaRpc = { error: null, data: [{ product_id: 1, total_units: 3, free_units: 2 }, { product_id: 2, total_units: 1, free_units: 0 }] };
+    const libres = await api.consultarDisponibilidad([1, 2], 'D', 'H');
+    expect(llamadasRpc).toEqual([['get_availability', { p_product_ids: [1, 2], p_start: 'D', p_end: 'H' }]]);
+    expect([...libres]).toEqual([[1, 2], [2, 0]]);
+  });
+
+  it('traduce los errores: sin sesión, cuenta no habilitada y técnicos', async () => {
+    respuestaRpc = { data: null, error: { code: '42501', message: 'permission denied for function get_availability' } };
+    await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'sesion', message: 'Inicia sesión para ver la disponibilidad por fechas.' });
+    respuestaRpc = { data: null, error: { code: '42501', message: 'Tu cuenta está en revisión; podrás solicitar cuando COCOA la habilite.' } };
+    await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'cuenta' });
+    respuestaRpc = { data: null, error: { code: 'XX000', message: 'boom' } };
+    await expect(api.consultarDisponibilidad([1], 'D', 'H')).rejects.toMatchObject({ motivo: 'otro', message: expect.stringMatching(/^No pudimos consultar la disponibilidad/) });
   });
 });
