@@ -9,7 +9,7 @@ describe('rutaSegura (?volver=)', () => {
   it('rechaza todo lo que pueda salir del sitio', () => {
     for (const v of [null, '', 'https://evil.example', '//evil.example', '/\\evil.example', '/\t/evil.example',
       '/\n/evil.example', '/\r/evil.example', 'javascript:alert(1)', 'catalogo']) {
-      expect(rutaSegura(v), String(v)).toBe('/catalogo');
+      expect(rutaSegura(v), String(v)).toBe('/');
     }
   });
 });

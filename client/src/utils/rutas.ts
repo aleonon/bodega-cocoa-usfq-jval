@@ -2,17 +2,22 @@ const ORIGEN_FICTICIO = 'https://cocoa.invalid';
 
 /**
  * Solo rutas internas: evita que ?volver= lleve a otro sitio (redirección abierta).
- * Rechaza «//», barras invertidas y caracteres de control (p. ej. «/\t/evil.com», que
- * el navegador interpreta como «//evil.com») y comprueba que el origen no cambie.
+ * Rechaza barras invertidas, caracteres de control y rutas que, ya normalizadas,
+ * empiezan por «//» (p. ej. «/..//evil.com» se normaliza a «//evil.com», que el
+ * navegador trata como otro sitio) o cambian de origen. Si la rechaza, devuelve
+ * `porDefecto` («/» salvo que quien llama pida otra cosa).
  */
-export function rutaSegura(volver: string | null): string {
+export function rutaSegura(volver: string | null, porDefecto = '/'): string {
   // eslint-disable-next-line no-control-regex -- buscar caracteres de control es justo el objetivo
-  if (!volver || !volver.startsWith('/') || /[\u0000-\u001F\u007F\\]/.test(volver)) return '/catalogo';
+  if (!volver || !volver.startsWith('/') || volver.startsWith('//') || /[\u0000-\u001F\u007F\\]/.test(volver)) {
+    return porDefecto;
+  }
   try {
     const url = new URL(volver, ORIGEN_FICTICIO);
-    if (url.origin !== ORIGEN_FICTICIO) return '/catalogo';
-    return `${url.pathname}${url.search}${url.hash}`;
+    const ruta = `${url.pathname}${url.search}${url.hash}`;
+    if (url.origin !== ORIGEN_FICTICIO || ruta.startsWith('//') || ruta.includes('\\')) return porDefecto;
+    return ruta;
   } catch {
-    return '/catalogo';
+    return porDefecto;
   }
 }
