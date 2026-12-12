@@ -39,7 +39,13 @@ export const rutas: RouteObject[] = [
           return { Component: () => <RequiereSesion><Pagina /></RequiereSesion> };
         },
       })),
-      { path: '/admin', element: <SoloAdmin><PaginaProvisional titulo="Panel de administración" /></SoloAdmin> },
+      {
+        path: '/admin',
+        lazy: async () => {
+          const { PaginaAdmin } = await import('./paginas/admin/PaginaAdmin');
+          return { Component: () => <SoloAdmin><PaginaAdmin /></SoloAdmin> };
+        },
+      },
       { path: '/entrar', lazy: async () => ({ Component: (await import('./paginas/Entrar')).Entrar }) },
       {
         path: '/mi-cuenta',

@@ -1,0 +1,29 @@
+.pagina { display: flex; flex-direction: column; gap: var(--space-6); }
+.titulo {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-title);
+  line-height: var(--leading-title);
+  color: var(--color-black);
+}
+.pestanas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-bottom: var(--border-width) solid var(--color-line);
+}
+.pestana {
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-5);
+  border: 0;
+  border-bottom: var(--border-width-strong) solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+}
+.pestana:hover { color: var(--color-coal); }
+/* La pestaña activa cambia de color Y lleva una línea inferior (no solo color, DESIGN.md §9) */
+.pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-coal); }
+.panel:focus-visible { outline-offset: var(--space-2); }
