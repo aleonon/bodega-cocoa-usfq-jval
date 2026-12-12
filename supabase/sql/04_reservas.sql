@@ -891,6 +891,13 @@ begin
       using errcode = '22023';
   end if;
 
+  -- CA-8.4: la cuenta del solicitante debe seguir habilitada. FOR SHARE evita
+  -- cruzarse con un disable_account simultáneo (que toma FOR UPDATE).
+  if not exists (select 1 from public.profiles p
+                  where p.id = v_req.user_id and p.status = 'habilitado' for share) then
+    raise exception 'La cuenta de esta persona no está habilitada.' using errcode = '22023';
+  end if;
+
   -- CA-4.7: cada unidad con serie sigue reservada y en estado «disponible».
   select p.name into v_nombre
     from public.asset_reservations ar
