@@ -28,6 +28,11 @@ vi.mock('../api/catalogo', async (original) => {
     obtenerKit: vi.fn(async () => null),
   };
 });
+// /admin ya es real: su API se simula para que ninguna prueba salga a la red.
+vi.mock('../api/cuentasAdmin', async (original) => {
+  const real = await original<typeof import('../api/cuentasAdmin')>();
+  return { ...real, listarCuentas: vi.fn(async () => []), contarPendientes: vi.fn(async () => 0) };
+});
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
   return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) }; // sin llamar a Supabase
@@ -182,7 +187,7 @@ describe('CA-1.2 · estado de la cuenta tras verificar', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/catalogo'));
   });
 
-  it('administrador: ve el enlace a /admin y puede abrirlo', async () => {
+  it('administrador: ve el enlace a /admin y, al abrirlo, las pestañas «Cuentas» y «Solicitudes»', async () => {
     const usuario = userEvent.setup();
     const router = abrir('/entrar');
     await entrarCon(usuario, perfil({ tipo: 'administrador' }));
@@ -190,6 +195,10 @@ describe('CA-1.2 · estado de la cuenta tras verificar', () => {
     expect(enlace).toHaveAttribute('href', '/admin');
     await usuario.click(enlace);
     expect(await screen.findByRole('heading', { level: 1, name: 'Panel de administración' })).toBeInTheDocument();
+    const pestanas = await screen.findAllByRole('tab');
+    expect(pestanas.map((p) => p.textContent)).toEqual(['Cuentas', 'Solicitudes']);
+    expect(screen.getByRole('tab', { name: 'Cuentas' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByText('Próximamente')).toBeNull(); // ya no es la pantalla provisional
     expect(router.state.location.pathname).toBe('/admin');
   });
 
@@ -300,6 +309,7 @@ describe('guardas de ruta (comodidad; la seguridad la impone la base)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     expect(document.querySelector('[data-avisos]')).toHaveTextContent('Esa sección es solo para el personal de COCOA.');
     expect(screen.queryByRole('link', { name: 'Administración' })).toBeNull();
+    expect(screen.queryByRole('tab')).toBeNull(); // no ve las pestañas de administración
   });
 
   it('/admin sin sesión también redirige a /', async () => {
