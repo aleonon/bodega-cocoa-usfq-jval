@@ -35,7 +35,7 @@ vi.mock('../api/cuentasAdmin', async (original) => {
 });
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
-  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) }; // sin llamar a Supabase
+  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })), contarCarrito: vi.fn(async () => null) }; // sin llamar a Supabase
 });
 
 const USUARIO: Usuario = { id: 'u1', correo: 'ana@estud.usfq.edu.ec' };

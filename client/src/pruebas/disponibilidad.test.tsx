@@ -22,6 +22,7 @@ vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
   return {
     ...real,
+    contarCarrito: vi.fn(async () => null),
     leerHorario: vi.fn(async () => ({ intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null })),
   };
 });

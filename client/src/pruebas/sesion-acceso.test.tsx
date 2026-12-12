@@ -30,7 +30,7 @@ vi.mock('../api/catalogo', async (original) => {
 });
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
-  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) };
+  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })), contarCarrito: vi.fn(async () => null) };
 });
 vi.mock('../api/cuentasAdmin', async (original) => {
   const real = await original<typeof import('../api/cuentasAdmin')>();

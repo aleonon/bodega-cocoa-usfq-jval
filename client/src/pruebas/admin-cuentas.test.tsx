@@ -8,6 +8,11 @@ import type { CuentaAdmin, EstadoCuentaAdmin } from '../api/cuentasAdmin';
 import * as solicitudes from '../api/solicitudes';
 import { rutas } from '../rutas';
 
+// La barra cuenta el carrito (CA-7.1): sin salir a la red.
+vi.mock('../api/carrito', async (original) => {
+  const real = await original<typeof import('../api/carrito')>();
+  return { ...real, contarCarrito: vi.fn(async () => null) };
+});
 vi.mock('../api/cuentasAdmin', async (original) => {
   const real = await original<typeof import('../api/cuentasAdmin')>();
   return { ...real, listarCuentas: vi.fn(), contarPendientes: vi.fn(), aprobarCuenta: vi.fn(), rechazarCuenta: vi.fn() };

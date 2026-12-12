@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom';
 import estilos from './Disposicion.module.css';
+import { ProveedorCarrito } from '../../estado/Carrito';
 import { ProveedorSesion } from '../../estado/Sesion';
 import { Avisos } from './Avisos';
 import { Contenedor } from './Contenedor';
@@ -10,6 +11,7 @@ import { Pie } from './Pie';
 export function Disposicion() {
   return (
     <ProveedorSesion>
+    <ProveedorCarrito>
     <Avisos>
     <div className={estilos.pagina}>
       <a className={estilos.saltar} href="#contenido">Saltar al contenido</a>
@@ -22,6 +24,7 @@ export function Disposicion() {
       <Pie />
     </div>
     </Avisos>
+    </ProveedorCarrito>
     </ProveedorSesion>
   );
 }

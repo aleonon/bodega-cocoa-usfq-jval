@@ -24,7 +24,7 @@ vi.mock('../api/catalogo', async (original) => {
 // Carrito simulado: «Agregar a mi solicitud» no llama a Supabase (la API real se prueba en api-carrito.test.ts).
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
-  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })) };
+  return { ...real, agregarAlCarrito: vi.fn(async () => ({ ok: true as const })), contarCarrito: vi.fn(async () => null) };
 });
 
 // Sesión simulada: por defecto, una cuenta habilitada (los casos sin sesión están en cuenta.test.tsx).

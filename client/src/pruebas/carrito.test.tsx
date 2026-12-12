@@ -16,6 +16,7 @@ vi.mock('../api/carrito', async (original) => {
     ...real, // ErrorCarrito, claveLinea y AVISO_VENCIDO reales
     agregarAlCarrito: vi.fn(), obtenerCarrito: vi.fn(), quitarDelCarrito: vi.fn(), cambiarCantidad: vi.fn(),
     fijarVentana: vi.fn(), consultarDisponibilidad: vi.fn(), enviarSolicitud: vi.fn(), leerHorario: vi.fn(),
+    contarCarrito: vi.fn(async () => null), // la barra no sale a la red
   };
 });
 vi.mock('../api/solicitudes', async (original) => {

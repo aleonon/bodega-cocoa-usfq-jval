@@ -316,7 +316,7 @@ const { data, error } = await supabase
 | Tabla | Quién ve qué |
 |---|---|
 | `app_settings` | Todos, también sin sesión. Úsala para armar el selector de horas. |
-| `carts`, `cart_items` | Lo propio; el administrador, todo. Mejor usa `get_cart`, que además descarta el vencido. |
+| `carts`, `cart_items` | Lo propio; el administrador, todo. Mejor usa `get_cart`, que además descarta el vencido. **Excepción (CA-7.1):** el contador de la barra (`contarCarrito`) lee `carts` + `cart_items(quantity)` filtrando por `user_id`, porque `get_cart` borra el carrito vencido y da «Tu carrito venció» una sola vez, y ese aviso le toca a `/carrito` (CA-3.2). El vencimiento del contador se calcula con `expires_at` y el reloj del equipo. |
 | `requests`, `request_items` | Lo propio; el administrador, todo. |
 | `asset_reservations`, `stock_reservations` | Las reservas de las solicitudes propias; el administrador, todas. Solo ids de unidad, nunca series. |
 

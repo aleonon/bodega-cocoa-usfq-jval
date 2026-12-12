@@ -9,6 +9,11 @@ import * as cuenta from '../api/cuenta';
 import { rutas } from '../rutas';
 import { elegirMuestra } from '../utils/portada';
 
+// La barra cuenta el carrito (CA-7.1): sin salir a la red.
+vi.mock('../api/carrito', async (original) => {
+  const real = await original<typeof import('../api/carrito')>();
+  return { ...real, contarCarrito: vi.fn(async () => null) };
+});
 vi.mock('../api/catalogo', async (original) => {
   const real = await original<typeof import('../api/catalogo')>();
   return {

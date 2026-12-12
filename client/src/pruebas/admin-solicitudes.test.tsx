@@ -11,6 +11,11 @@ import type { SolicitudAdmin } from '../api/solicitudes';
 import { ProveedorSesion } from '../estado/Sesion';
 import { PestanaSolicitudes } from '../paginas/admin/PestanaSolicitudes';
 
+// La barra cuenta el carrito (CA-7.1): sin salir a la red.
+vi.mock('../api/carrito', async (original) => {
+  const real = await original<typeof import('../api/carrito')>();
+  return { ...real, contarCarrito: vi.fn(async () => null) };
+});
 vi.mock('../api/solicitudes', async (original) => {
   const real = await original<typeof import('../api/solicitudes')>();
   return { ...real, listarSolicitudesAdmin: vi.fn(), aprobarSolicitud: vi.fn(), rechazarSolicitud: vi.fn() };

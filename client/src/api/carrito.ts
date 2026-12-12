@@ -118,6 +118,60 @@ const aRespuesta = (json: JsonCarrito | null): RespuestaCarrito => ({
     : null,
 });
 
+// ---------------------------------------------------------------------
+// «El carrito cambió» (CA-7.1). Cada respuesta exitosa que trae el carrito lo
+// avisa a quien escuche (el contador de la barra), con el carrito nuevo: así
+// nadie tiene que volver a pedirlo y no hay bucles de consultas.
+// ---------------------------------------------------------------------
+type OyenteCarrito = (carrito: Carrito | null) => void;
+const oyentes = new Set<OyenteCarrito>();
+
+/** Escucha cada cambio confirmado del carrito. Devuelve la función para dejar de escuchar. */
+export function escucharCambiosCarrito(oyente: OyenteCarrito): () => void {
+  oyentes.add(oyente);
+  return () => { oyentes.delete(oyente); };
+}
+
+function avisarCambio(carrito: Carrito | null) {
+  for (const oyente of [...oyentes]) {
+    try { oyente(carrito); } catch { /* un oyente que falla no corta a los demás */ }
+  }
+}
+
+/** Convierte la respuesta de la base y avisa el cambio. */
+function recibir(json: JsonCarrito | null): RespuestaCarrito {
+  const r = aRespuesta(json);
+  avisarCambio(r.carrito);
+  return r;
+}
+
+/** Unidades del carrito y cuándo vence, para el contador de la barra. */
+export type ResumenCarrito = { unidades: number; venceEn: string };
+
+/**
+ * Cuenta las unidades del carrito SIN tocarlo (CA-7.1). No usa get_cart a propósito:
+ * get_cart borra el carrito vencido y devuelve «Tu carrito venció» una sola vez, y ese
+ * aviso le corresponde a /carrito (CA-3.2). Lee carts y cart_items (RLS: solo el propio).
+ * Devuelve null si no hay carrito. Un carrito ya vencido se devuelve igual: quien
+ * llama compara venceEn con la hora actual.
+ */
+export async function contarCarrito(idUsuario: string): Promise<ResumenCarrito | null> {
+  let respuesta: { data: { expires_at: string; cart_items: { quantity: number }[] | null } | null; error: ErrorBase | null };
+  try {
+    respuesta = await supabase.from('carts').select('expires_at, cart_items(quantity)')
+      .eq('user_id', idUsuario).maybeSingle();
+  } catch {
+    throw new ErrorCarrito(MENSAJE_GENERICO);
+  }
+  if (respuesta.error) throw traducir(respuesta.error);
+  const fila = respuesta.data;
+  if (!fila) return null;
+  return {
+    unidades: (fila.cart_items ?? []).reduce((total, i) => total + i.quantity, 0),
+    venceEn: fila.expires_at,
+  };
+}
+
 /** Clave estable de una línea: «p:10» para un equipo, «k:3» para un kit. */
 export const claveLinea = (l: { productoId?: number | null; kitId?: number | null }) =>
   l.kitId != null ? `k:${l.kitId}` : `p:${l.productoId}`;
@@ -133,7 +187,7 @@ const idsDe = (l: { productoId?: number | null; kitId?: number | null }) => ({
  */
 export async function agregarAlCarrito(item: ItemCarrito): Promise<ResultadoCarrito> {
   try {
-    await llamar<JsonCarrito>('add_to_cart', { ...idsDe(item), p_quantity: item.cantidad });
+    recibir(await llamar<JsonCarrito>('add_to_cart', { ...idsDe(item), p_quantity: item.cantidad }));
     return { ok: true };
   } catch (error) {
     return { ok: false, mensaje: error instanceof ErrorCarrito ? error.message : MENSAJE_GENERICO };
@@ -142,12 +196,12 @@ export async function agregarAlCarrito(item: ItemCarrito): Promise<ResultadoCarr
 
 /** Abre el carrito. Si pasó de 60 minutos, la base lo vacía y devuelve el aviso (CA-3.2). */
 export async function obtenerCarrito(): Promise<RespuestaCarrito> {
-  return aRespuesta(await llamar<JsonCarrito>('get_cart'));
+  return recibir(await llamar<JsonCarrito>('get_cart'));
 }
 
 /** Quita la línea completa de un equipo o de un kit. */
 export async function quitarDelCarrito(linea: LineaCarrito): Promise<RespuestaCarrito> {
-  return aRespuesta(await llamar<JsonCarrito>('remove_from_cart', idsDe(linea)));
+  return recibir(await llamar<JsonCarrito>('remove_from_cart', idsDe(linea)));
 }
 
 /**
@@ -156,13 +210,13 @@ export async function quitarDelCarrito(linea: LineaCarrito): Promise<RespuestaCa
  */
 export async function cambiarCantidad(linea: LineaCarrito, nueva: number): Promise<RespuestaCarrito> {
   if (nueva > linea.cantidad) {
-    return aRespuesta(await llamar<JsonCarrito>('add_to_cart', { ...idsDe(linea), p_quantity: nueva - linea.cantidad }));
+    return recibir(await llamar<JsonCarrito>('add_to_cart', { ...idsDe(linea), p_quantity: nueva - linea.cantidad }));
   }
   if (nueva === linea.cantidad || nueva < 1) return obtenerCarrito();
   const sinLinea = await quitarDelCarrito(linea);
   if (sinLinea.aviso || !sinLinea.carrito) return sinLinea; // venció entre medias: no se vuelve a crear
   try {
-    return aRespuesta(await llamar<JsonCarrito>('add_to_cart', { ...idsDe(linea), p_quantity: nueva }));
+    return recibir(await llamar<JsonCarrito>('add_to_cart', { ...idsDe(linea), p_quantity: nueva }));
   } catch (error) {
     const motivo = error instanceof ErrorCarrito ? ` ${error.message}` : '';
     throw new ErrorCarrito(`No pudimos cambiar la cantidad y «${linea.nombre}» quedó fuera de tu carrito.${motivo} Agrégalo de nuevo desde el catálogo.`);
@@ -171,7 +225,7 @@ export async function cambiarCantidad(linea: LineaCarrito, nueva: number): Promi
 
 /** Guarda la ventana común de retiro y devolución (CA-3.3). La base aplica las reglas de horario. */
 export async function fijarVentana(inicio: string, fin: string): Promise<RespuestaCarrito> {
-  return aRespuesta(await llamar<JsonCarrito>('set_cart_window', { p_start: inicio, p_end: fin }));
+  return recibir(await llamar<JsonCarrito>('set_cart_window', { p_start: inicio, p_end: fin }));
 }
 
 /**
@@ -232,6 +286,8 @@ export async function enviarSolicitud(proposito: string): Promise<ResultadoEnvio
   const r = await llamar<{ ok: boolean; request_id: number | null; start_at?: string; end_at?: string; aviso: string | null }>(
     'submit_request', { p_purpose: proposito.trim() },
   );
+  // Enviada o vencida, el carrito ya no existe en la base.
+  avisarCambio(null);
   // ok: true siempre es éxito: la solicitud ya existe aunque faltara algún dato.
   if (r?.ok && r.request_id != null) {
     return { tipo: 'enviada', id: r.request_id, inicio: r.start_at ?? null, fin: r.end_at ?? null };
