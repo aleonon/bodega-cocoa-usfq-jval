@@ -7,6 +7,7 @@ import { Esqueleto } from '../componentes/Esqueleto/Esqueleto';
 import { Insignia } from '../componentes/Insignia/Insignia';
 import { ESTADOS } from '../componentes/Insignia/estados';
 import { MensajeError } from '../componentes/MensajeError/MensajeError';
+import { SelectorVentana } from '../componentes/carrito/SelectorVentana';
 import { TarjetaVacia } from '../componentes/TarjetaVacia/TarjetaVacia';
 
 describe('Boton', () => {
@@ -75,5 +76,29 @@ describe('estados de pantalla', () => {
     // Sin aria-busy en la región viva: si no, el lector no anuncia «Cargando…».
     expect(estado).not.toHaveAttribute('aria-busy');
     expect(estado).toHaveTextContent('Consultando disponibilidad…');
+  });
+});
+
+describe('SelectorVentana: titulo y ayuda opcionales', () => {
+  const HORARIO = { intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null };
+  const VALORES = { fechaInicio: '', horaInicio: '', fechaFin: '', horaFin: '' };
+  const base = { valores: VALORES, horario: HORARIO, error: null, ahora: Date.UTC(2026, 11, 12, 15), cargando: false, deshabilitado: false };
+
+  it('sin props nuevos muestra los textos de siempre y envía igual', async () => {
+    const onEnviar = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
+    render(<SelectorVentana {...base} onCambiar={() => {}} onEnviar={onEnviar} />);
+    expect(screen.getByRole('group', { name: 'Fechas de retiro y devolución' })).toBeInTheDocument();
+    expect(screen.getByText('Una sola ventana para todo el carrito. Hora de Ecuador, formato 24 h, en intervalos de 30 minutos. '
+      + 'Los retiros empiezan entre 08:30 y 17:00.')).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Consultar disponibilidad' }));
+    expect(onEnviar).toHaveBeenCalledTimes(1);
+  });
+
+  it('con titulo y ayuda los usa, y la ayuda sigue describiendo los campos', () => {
+    render(<SelectorVentana {...base} onCambiar={() => {}} onEnviar={() => {}}
+      titulo="¿Cuándo lo necesitas?" ayuda="Elige un rango para ver qué está libre." />);
+    expect(screen.getByRole('group', { name: '¿Cuándo lo necesitas?' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Retiro: fecha')).toHaveAccessibleDescription('Elige un rango para ver qué está libre.');
+    expect(screen.queryByText(/Una sola ventana/)).toBeNull();
   });
 });
