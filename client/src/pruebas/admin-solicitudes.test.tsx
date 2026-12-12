@@ -306,6 +306,24 @@ describe('hallazgos de la revisión: recarga, errores del rechazo y foco', () =>
     expect(api.rechazarSolicitud).not.toHaveBeenCalled();
   });
 
+  it('CA-8.6: «No va» (4 visibles) o caracteres invisibles no alcanzan; el error queda junto al campo', async () => {
+    const usuario = userEvent.setup();
+    montar();
+    const t = await tarjeta(42);
+    await usuario.click(within(t).getByRole('button', { name: 'Rechazar' }));
+    const campo = within(t).getByLabelText('Motivo del rechazo');
+    await usuario.type(campo, 'No va');
+    await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(within(t).getByRole('alert')).toHaveTextContent('Escribe un motivo de al menos 5 caracteres.');
+    expect(campo).toHaveAttribute('aria-invalid', 'true');
+    expect(campo).toHaveFocus();
+    await usuario.clear(campo);
+    await usuario.type(campo, 'ab\u200b\u200bcd');
+    await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
+    expect(within(t).getByRole('alert')).toHaveTextContent('Escribe un motivo de al menos 5 caracteres.');
+    expect(api.rechazarSolicitud).not.toHaveBeenCalled();
+  });
+
   it('en el rechazo, Esc y «Cancelar» cierran, limpian el motivo y devuelven el foco a «Rechazar»', async () => {
     const usuario = userEvent.setup();
     montar();

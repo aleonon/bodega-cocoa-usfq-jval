@@ -85,13 +85,34 @@ describe('aprobarSolicitud (CA-4.2, CA-4.5, CA-4.7)', () => {
     rpc = () => falla(texto);
     await expect(api.aprobarSolicitud(42)).rejects.toThrow(texto);
     rpc = () => falla('La solicitud está «aprobada» y no se puede aprobar.');
-    await expect(api.aprobarSolicitud(42)).rejects.toThrow('La solicitud está «aprobada» y no se puede aprobar.');
+    await expect(api.aprobarSolicitud(42)).rejects.toThrow('La solicitud está «Aprobada» y no se puede aprobar.');
+  });
+
+  it('el estado crudo de la base se muestra con su rótulo en todos los estados', async () => {
+    const casos: [string, string][] = [
+      ['en_prestamo', 'En préstamo'], ['pendiente', 'Pendiente de aprobación'], ['aprobada', 'Aprobada'],
+      ['devuelta', 'Devuelta'], ['rechazada', 'Rechazada'], ['vencida', 'Vencida'], ['cancelada', 'Cancelada'],
+    ];
+    for (const [crudo, rotulo] of casos) {
+      rpc = () => falla(`La solicitud está «${crudo}» y no se puede rechazar.`);
+      const error = await api.rechazarSolicitud(42, 'Una unidad está en mantenimiento').catch((e: Error) => e);
+      expect((error as Error).message).toBe(`La solicitud está «${rotulo}» y no se puede rechazar.`);
+    }
+    // Lo que va entre comillas y no es un estado (por ejemplo, un nombre de equipo) no cambia.
+    rpc = () => falla('No se puede aprobar: «kit_audio» ya no está disponible (mantenimiento o baja). Rechaza la solicitud con un motivo.');
+    await expect(api.aprobarSolicitud(42)).rejects.toThrow('«kit_audio»');
   });
 
   it('CA-4.6 y errores técnicos se traducen', async () => {
     rpc = () => falla('Solo un administrador de COCOA puede hacer esto.', '42501');
     await expect(api.aprobarSolicitud(42)).rejects.toThrow('Solo un administrador de COCOA puede hacer esto.');
     rpc = () => falla('permission denied for function approve_request', '42501');
+    await expect(api.aprobarSolicitud(42)).rejects.toThrow('No tienes permiso para esta acción.');
+    rpc = () => falla('JWT expired', 'PGRST301');
+    await expect(api.aprobarSolicitud(42)).rejects.toThrow('Necesitas iniciar sesión.');
+    rpc = () => falla('No suitable key or wrong key type', 'PGRST301');
+    await expect(api.aprobarSolicitud(42)).rejects.toThrow('Necesitas iniciar sesión.');
+    rpc = () => falla('Necesitas iniciar sesión.', '42501'); // la base, sin auth.uid()
     await expect(api.aprobarSolicitud(42)).rejects.toThrow('Necesitas iniciar sesión.');
     rpc = () => falla('Failed to fetch', null);
     await expect(api.aprobarSolicitud(42)).rejects.toThrow('No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.');
@@ -109,8 +130,33 @@ describe('rechazarSolicitud (CA-4.3)', () => {
     expect(llamadas).toEqual([{ funcion: 'reject_request', parametros: { p_id: 42, p_reason: 'Una unidad está en mantenimiento' } }]);
   });
 
-  it('el motivo corto de la base llega en español', async () => {
+  it('el motivo que la base rechaza llega en español', async () => {
     rpc = () => falla('Escribe un motivo de al menos 5 caracteres.');
-    await expect(api.rechazarSolicitud(42, 'no')).rejects.toThrow('Escribe un motivo de al menos 5 caracteres.');
+    await expect(api.rechazarSolicitud(42, 'Motivo válido')).rejects.toThrow('Escribe un motivo de al menos 5 caracteres.');
+    rpc = () => falla('El motivo no puede pasar de 500 caracteres.');
+    await expect(api.rechazarSolicitud(42, 'Motivo válido')).rejects.toThrow('El motivo no puede pasar de 500 caracteres.');
+  });
+
+  it('CA-8.6: valida con la misma regla de caracteres visibles que la base, sin llamarla', async () => {
+    const invisibles = [
+      'no', '     ', '\t\t\t\t\t\t', '\n\n\n\n\n\n', ' \t\n\r ',
+      '\u00a0\u00a0\u00a0\u00a0\u00a0', // espacio sin quiebre
+      '\u200b\u200b\u200b\u200b\u200b\u200b', // ancho cero
+      '\u3000\u3000\u3000\u3000\u3000', // espacio ideográfico
+      '\u3164\u3164\u3164\u3164\u3164', // relleno Hangul
+      'ab\u200bc\u200bd', // 4 visibles
+    ];
+    for (const motivo of invisibles) {
+      await expect(api.rechazarSolicitud(42, motivo)).rejects.toThrow('Escribe un motivo de al menos 5 caracteres.');
+    }
+    await expect(api.rechazarSolicitud(42, 'x'.repeat(501))).rejects.toThrow('El motivo no puede pasar de 500 caracteres.');
+    expect(llamadas).toEqual([]);
+  });
+
+  it('5 visibles bastan aunque haya invisibles entre medio; 500 exactos también', async () => {
+    rpc = () => ok({ ok: true, status: 'rechazada', message: null });
+    await api.rechazarSolicitud(42, 'da\u200bño\ts');
+    await api.rechazarSolicitud(42, 'ñ'.repeat(500));
+    expect(llamadas).toHaveLength(2);
   });
 });

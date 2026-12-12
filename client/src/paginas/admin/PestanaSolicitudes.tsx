@@ -16,6 +16,7 @@ import estilos from '../../componentes/solicitudes/Solicitudes.module.css';
 import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
 import { useSesion } from '../../estado/Sesion';
 import { fechaCompleta, fechaHora } from '../../utils/fechas';
+import { caracteresVisibles } from '../../utils/texto';
 
 const MENSAJE_VENCIDA = 'Esta solicitud venció porque su fecha de inicio ya pasó.';
 const MOTIVO_MIN = 5;
@@ -229,7 +230,8 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
   function enviarRechazo(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const texto = motivo.trim();
-    if (largo(texto) < MOTIVO_MIN) {
+    // CA-8.6: el mínimo cuenta solo caracteres visibles, como reject_request.
+    if (caracteresVisibles(texto) < MOTIVO_MIN) {
       setErrorMotivo(`Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`);
       campoMotivo.current?.focus();
       return;

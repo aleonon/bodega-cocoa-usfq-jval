@@ -1,15 +1,17 @@
 // Rótulos de DESIGN.md §6 y del dominio (AGENTS.md). No inventar estados nuevos.
+import { ROTULOS_SOLICITUD as R } from '../../utils/estadosSolicitud';
+
 export type Tono = 'exito' | 'info' | 'advertencia' | 'error' | 'neutro';
 
 export const ESTADOS = {
   // Solicitud
-  pendiente: { texto: 'Pendiente de aprobación', tono: 'advertencia' },
-  aprobada: { texto: 'Aprobada', tono: 'exito' },
-  en_prestamo: { texto: 'En préstamo', tono: 'info' },
-  devuelta: { texto: 'Devuelta', tono: 'exito' },
-  rechazada: { texto: 'Rechazada', tono: 'error' },
-  cancelada: { texto: 'Cancelada', tono: 'neutro' },
-  vencida: { texto: 'Vencida', tono: 'neutro' },
+  pendiente: { texto: R.pendiente, tono: 'advertencia' },
+  aprobada: { texto: R.aprobada, tono: 'exito' },
+  en_prestamo: { texto: R.en_prestamo, tono: 'info' },
+  devuelta: { texto: R.devuelta, tono: 'exito' },
+  rechazada: { texto: R.rechazada, tono: 'error' },
+  cancelada: { texto: R.cancelada, tono: 'neutro' },
+  vencida: { texto: R.vencida, tono: 'neutro' },
   devolucion_atrasada: { texto: 'Devolución atrasada', tono: 'error' },
   // Disponibilidad e inventario
   disponible: { texto: 'Disponible', tono: 'exito' },
