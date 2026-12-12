@@ -115,3 +115,47 @@ export function aprobarCuenta(id: string): Promise<void> {
 export function rechazarCuenta(id: string, motivo: string): Promise<void> {
   return llamar('reject_account', { p_id: id, p_reason: motivo.trim() });
 }
+
+// ---------------------------------------------------------------------
+// «Crear cuenta» por preautorización (CA-8.1, 07_cuentas_admin.sql). Sin
+// service_role: el administrador preautoriza el correo y la cuenta nace habilitada
+// cuando la persona entra por primera vez con su código.
+// ---------------------------------------------------------------------
+
+export type Preautorizada = { correo: string; nombre: string; creadaEn: string };
+export type ResultadoCrearCuenta = 'preautorizada' | 'habilitada';
+
+/** Correos preautorizados que todavía esperan su primer ingreso (ni usados ni revocados). */
+export async function listarPreautorizadas(): Promise<Preautorizada[]> {
+  let respuesta: { data: { email: string; full_name: string; created_at: string }[] | null; error: ErrorBase | null };
+  try {
+    respuesta = await supabase.from('preauthorized_emails').select('email, full_name, created_at')
+      .is('used_at', null).is('revoked_at', null).order('created_at', { ascending: true });
+  } catch (e) {
+    registrar(e);
+    throw new ErrorCuentasAdmin(MENSAJE_LISTA);
+  }
+  if (respuesta.error) throw traducir(respuesta.error, MENSAJE_LISTA);
+  return (respuesta.data ?? []).map((f) => ({ correo: f.email, nombre: f.full_name, creadaEn: f.created_at }));
+}
+
+/**
+ * Crea la cuenta (preautoriza el correo). Devuelve «habilitada» si la persona ya
+ * tenía una cuenta pendiente (queda habilitada al instante) o «preautorizada».
+ */
+export async function crearCuenta(correo: string, nombre: string): Promise<ResultadoCrearCuenta> {
+  let respuesta: { data: { resultado?: string } | null; error: ErrorBase | null };
+  try {
+    respuesta = await supabase.rpc('admin_crear_cuenta', { p_email: correo.trim(), p_nombre: nombre.trim() });
+  } catch (e) {
+    registrar(e);
+    throw new ErrorCuentasAdmin(MENSAJE_ACCION);
+  }
+  if (respuesta.error) throw traducir(respuesta.error, MENSAJE_ACCION);
+  return respuesta.data?.resultado === 'habilitada' ? 'habilitada' : 'preautorizada';
+}
+
+/** Revoca una preautorización que todavía espera su primer ingreso. */
+export function revocarPreautorizacion(correo: string): Promise<void> {
+  return llamar('admin_revocar_preautorizacion', { p_email: correo });
+}

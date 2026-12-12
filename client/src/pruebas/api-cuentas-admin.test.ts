@@ -13,6 +13,7 @@ vi.mock('../api/supabase', () => ({
         select(c: string, o?: unknown) { l.select = c; l.opciones = o; return cadena; },
         eq(c: string, v: unknown) { l.filtros.push(`${c}=${String(v)}`); return cadena; },
         order(c: string) { l.filtros.push(`order:${c}`); return cadena; },
+        is(c: string, v: unknown) { l.filtros.push(`${c} is ${String(v)}`); return cadena; },
         then: (ok: (r: unknown) => unknown) => Promise.resolve(respuesta).then(ok),
       };
       return cadena;
@@ -78,5 +79,37 @@ describe('api/cuentasAdmin', () => {
     await expect(api.aprobarCuenta('x')).rejects.toThrow('No pudimos completar esta acción.');
     respuesta = { error: { code: 'XX000', message: 'boom' } };
     await expect(api.listarCuentas('pendiente')).rejects.toThrow('No pudimos cargar las cuentas.');
+  });
+});
+
+describe('preautorización (CA-8.1)', () => {
+  it('lista solo las vigentes (sin usar ni revocar), con las columnas necesarias', async () => {
+    respuesta = { error: null, data: [{ email: 'zz@usfq.edu.ec', full_name: 'Zeta', created_at: '2026-12-12T15:00:00Z' }] };
+    expect(await api.listarPreautorizadas()).toEqual([{ correo: 'zz@usfq.edu.ec', nombre: 'Zeta', creadaEn: '2026-12-12T15:00:00Z' }]);
+    expect(llamadas[0]).toMatchObject({ tabla: 'preauthorized_emails', select: 'email, full_name, created_at',
+      filtros: ['used_at is null', 'revoked_at is null', 'order:created_at'] });
+  });
+
+  it('crearCuenta y revocarPreautorizacion llaman a sus RPC; el resultado se respeta', async () => {
+    respuesta = { data: { resultado: 'habilitada' }, error: null };
+    expect(await api.crearCuenta('  zz@usfq.edu.ec ', ' Zeta ')).toBe('habilitada');
+    respuesta = { data: { resultado: 'preautorizada' }, error: null };
+    expect(await api.crearCuenta('zz@usfq.edu.ec', 'Zeta')).toBe('preautorizada');
+    respuesta = { data: null, error: null };
+    await api.revocarPreautorizacion('zz@usfq.edu.ec');
+    expect(llamadas.filter((l) => l.rpc).map((l) => l.rpc)).toEqual([
+      ['admin_crear_cuenta', { p_email: 'zz@usfq.edu.ec', p_nombre: 'Zeta' }],
+      ['admin_crear_cuenta', { p_email: 'zz@usfq.edu.ec', p_nombre: 'Zeta' }],
+      ['admin_revocar_preautorizacion', { p_email: 'zz@usfq.edu.ec' }],
+    ]);
+  });
+
+  it('errores: los mensajes propios de la base se muestran; el permiso se traduce', async () => {
+    respuesta = { data: null, error: { code: '22023', message: 'Ese correo ya tiene una cuenta habilitada.' } };
+    await expect(api.crearCuenta('zz@usfq.edu.ec', 'Z')).rejects.toThrow('Ese correo ya tiene una cuenta habilitada.');
+    respuesta = { data: null, error: { code: 'P0002', message: 'No hay una preautorización pendiente para ese correo.' } };
+    await expect(api.revocarPreautorizacion('zz@usfq.edu.ec')).rejects.toThrow('No hay una preautorización pendiente para ese correo.');
+    respuesta = { data: null, error: { code: '42501', message: 'Solo un administrador de COCOA puede hacer esto.' } };
+    await expect(api.crearCuenta('zz@usfq.edu.ec', 'Z')).rejects.toThrow('No tienes permiso para esta acción.');
   });
 });

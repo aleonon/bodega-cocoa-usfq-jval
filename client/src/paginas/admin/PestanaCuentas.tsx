@@ -1,6 +1,7 @@
-// Pestaña «Cuentas» de /admin (CA-1.5, CA-1.6, CA-1.7): revisar las cuentas que
-// esperan aprobación. Solo «Aprobar» y «Rechazar» (con motivo); toda regla la vuelve
-// a validar la base (approve_account / reject_account).
+// Pestaña «Cuentas» de /admin (CA-1.5, CA-1.6, CA-1.7, CA-8.1): revisar las cuentas que
+// esperan aprobación («Aprobar» y «Rechazar» con motivo) y crear cuentas por
+// preautorización («Crear cuenta», chip «Esperando primer ingreso» con «Revocar»).
+// Toda regla la vuelve a validar la base.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   aprobarCuenta, ErrorCuentasAdmin, listarCuentas, MENSAJE_YA_REVISADA, rechazarCuenta,
@@ -17,16 +18,21 @@ import { MensajeError } from '../../componentes/MensajeError/MensajeError';
 import estilos from '../../componentes/solicitudes/Solicitudes.module.css';
 import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
 import { fechaHora } from '../../utils/fechas';
+import { FormularioCrearCuenta, ListaPreautorizadas } from './CrearCuenta';
 
 export const MOTIVO_MIN = 5;
 export const MOTIVO_MAX = 500;
 const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
 
-const FILTROS: { estado: EstadoCuentaAdmin; texto: string; vacio: string }[] = [
+type Filtro = EstadoCuentaAdmin | 'preautorizada';
+const FILTROS: { estado: Filtro; texto: string; vacio: string }[] = [
   { estado: 'pendiente', texto: 'Pendientes', vacio: 'No hay cuentas pendientes.' },
   { estado: 'habilitado', texto: 'Habilitadas', vacio: 'No hay cuentas habilitadas.' },
   { estado: 'rechazado', texto: 'Rechazadas', vacio: 'No hay cuentas rechazadas.' },
+  { estado: 'preautorizada', texto: 'Esperando primer ingreso', vacio: 'No hay cuentas esperando su primer ingreso.' },
 ];
+export const MENSAJE_CUENTA_CREADA = 'Cuenta creada. Dile a la persona que entre con su correo USFQ y su código.';
+const MENSAJE_CUENTA_HABILITADA = 'Cuenta creada. Esa persona ya se había registrado: su cuenta quedó habilitada.';
 const INSIGNIA: Record<EstadoCuentaAdmin, EstadoInsignia> = {
   pendiente: 'cuenta_pendiente', habilitado: 'cuenta_habilitada', rechazado: 'cuenta_rechazada',
 };
@@ -47,7 +53,10 @@ type Props = {
 };
 
 export function PestanaCuentas({ alCambiar }: Props) {
-  const [filtro, setFiltro] = useState<EstadoCuentaAdmin>('pendiente');
+  const [filtro, setFiltro] = useState<Filtro>('pendiente');
+  const [creando, setCreando] = useState(false);
+  // Sube al crear una cuenta: vuelve a montar la lista activa con los datos nuevos.
+  const [version, setVersion] = useState(0);
   const [carga, setCarga] = useState<Carga>({ tipo: 'cargando' });
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
@@ -68,6 +77,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
   }, []);
 
   useEffect(() => {
+    if (filtro === 'preautorizada') return; // esa lista se carga sola (ListaPreautorizadas)
     let vigente = true;
     const n = ++pedido.current;
     listarCuentas(filtro).then(
@@ -75,17 +85,25 @@ export function PestanaCuentas({ alCambiar }: Props) {
       (e: unknown) => { if (vigente && n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) }); },
     );
     return () => { vigente = false; };
-  }, [filtro]);
+  }, [filtro, version]);
 
   // El resultado recibe el foco: la tarjeta acaba de desaparecer de «Pendientes».
   useEffect(() => { if (resultado) zonaResultado.current?.focus(); }, [resultado]);
 
-  function elegir(estado: EstadoCuentaAdmin) {
+  function elegir(estado: Filtro) {
     if (estado === filtro) return;
     setRechazando(null);
     setResultado(null);
     setCarga({ tipo: 'cargando' });
     setFiltro(estado);
+  }
+
+  function alCrear(r: 'preautorizada' | 'habilitada') {
+    setCreando(false);
+    setResultado({ tono: 'exito', texto: r === 'habilitada' ? MENSAJE_CUENTA_HABILITADA : MENSAJE_CUENTA_CREADA });
+    alCambiar?.(); // si estaba pendiente y quedó habilitada, baja «Cuentas (n)»
+    if (filtro !== 'preautorizada') setCarga({ tipo: 'cargando' });
+    setVersion((v) => v + 1);
   }
 
   /** Ejecuta una acción; si sale bien, saca la cuenta de la lista y avisa. Si falla, la lista no cambia. */
@@ -119,6 +137,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
   async function recargarSinBorrarAviso() {
     const n = ++pedido.current;
     try {
+      if (filtro === 'preautorizada') return;
       const cuentas = await listarCuentas(filtro);
       if (n === pedido.current) setCarga({ tipo: 'listo', cuentas });
     } catch {
@@ -131,6 +150,16 @@ export function PestanaCuentas({ alCambiar }: Props) {
   return (
     <section className={formulario.columna} aria-labelledby="titulo-cuentas-admin">
       <h2 id="titulo-cuentas-admin" className={formulario.subtitulo}>Cuentas</h2>
+
+      {creando ? (
+        <FormularioCrearCuenta alCrear={alCrear} alCancelar={() => setCreando(false)} />
+      ) : (
+        <div>
+          <Boton variante="secundario" onClick={() => { setResultado(null); setCreando(true); }} disabled={ocupado !== null}>
+            Crear cuenta
+          </Boton>
+        </div>
+      )}
 
       <ul className={catalogo.chips} aria-label="Filtrar cuentas por estado">
         {FILTROS.map((f) => (
@@ -150,10 +179,11 @@ export function PestanaCuentas({ alCambiar }: Props) {
         </div>
       )}
 
-      {carga.tipo === 'cargando' && <Esqueleto etiqueta="Cargando cuentas…" lineas={4} />}
-      {carga.tipo === 'error' && <MensajeError mensaje={carga.mensaje} onReintentar={() => void cargar(filtro)} />}
-      {carga.tipo === 'listo' && carga.cuentas.length === 0 && <TarjetaVacia nivelTitulo={3} titulo={actual.vacio} />}
-      {carga.tipo === 'listo' && carga.cuentas.length > 0 && (
+      {filtro === 'preautorizada' && <ListaPreautorizadas key={version} alResultado={setResultado} />}
+      {filtro !== 'preautorizada' && carga.tipo === 'cargando' && <Esqueleto etiqueta="Cargando cuentas…" lineas={4} />}
+      {filtro !== 'preautorizada' && carga.tipo === 'error' && <MensajeError mensaje={carga.mensaje} onReintentar={() => void cargar(filtro)} />}
+      {filtro !== 'preautorizada' && carga.tipo === 'listo' && carga.cuentas.length === 0 && <TarjetaVacia nivelTitulo={3} titulo={actual.vacio} />}
+      {filtro !== 'preautorizada' && carga.tipo === 'listo' && carga.cuentas.length > 0 && (
         <ul className={estilos.lista}>
           {carga.cuentas.map((c) => (
             <li key={c.id}>
