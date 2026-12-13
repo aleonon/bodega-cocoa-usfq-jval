@@ -33,6 +33,10 @@ vi.mock('../api/cuenta', async (original) => {
     salir: vi.fn(async () => true),
   };
 });
+vi.mock('../api/kitsAdmin', async (original) => {
+  const real = await original<typeof import('../api/kitsAdmin')>();
+  return { ...real, listarKitsAdmin: vi.fn(async () => []) };
+});
 vi.mock('../api/solicitudes', async (original) => {
   const real = await original<typeof import('../api/solicitudes')>();
   return { ...real, listarSolicitudesAdmin: vi.fn(async () => []) };
@@ -78,7 +82,7 @@ describe('pestañas de /admin', () => {
   it('«Cuentas» va primero, está activa por defecto y muestra cuántas pendientes hay', async () => {
     abrir();
     const pestanas = await screen.findAllByRole('tab');
-    expect(pestanas.map((p) => p.textContent)).toEqual(['Cuentas', 'Solicitudes']);
+    expect(pestanas.map((p) => p.textContent)).toEqual(['Cuentas', 'Solicitudes', 'Kits']);
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Cuentas (2)' })).toHaveAttribute('aria-selected', 'true'));
     expect(screen.getByRole('tabpanel')).toHaveAttribute('aria-labelledby', 'pestana-cuentas');
     expect(screen.getByRole('tablist', { name: 'Secciones de administración' })).toBeInTheDocument();
@@ -103,10 +107,13 @@ describe('pestañas de /admin', () => {
     expect(sol).toHaveAttribute('tabindex', '0');
     expect(screen.getByRole('tab', { name: /^Cuentas/ })).toHaveAttribute('tabindex', '-1');
     expect(router.state.location.search).toBe('?pestana=solicitudes');
+    await usuario.keyboard('{ArrowRight}');
+    expect(screen.getByRole('tab', { name: 'Kits' })).toHaveFocus();
+    expect(router.state.location.search).toBe('?pestana=kits');
     await usuario.keyboard('{ArrowRight}'); // vuelve al inicio
     expect(screen.getByRole('tab', { name: /^Cuentas/ })).toHaveFocus();
     await usuario.keyboard('{End}');
-    expect(screen.getByRole('tab', { name: 'Solicitudes' })).toHaveFocus();
+    expect(screen.getByRole('tab', { name: 'Kits' })).toHaveFocus();
     await usuario.keyboard('{Home}');
     expect(screen.getByRole('tab', { name: /^Cuentas/ })).toHaveFocus();
     expect(router.state.location.search).toBe('?pestana=cuentas');

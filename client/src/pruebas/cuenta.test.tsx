@@ -187,7 +187,7 @@ describe('CA-1.2 · estado de la cuenta tras verificar', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/catalogo'));
   });
 
-  it('administrador: ve el enlace a /admin y, al abrirlo, las pestañas «Cuentas» y «Solicitudes»', async () => {
+  it('administrador: ve el enlace a /admin y, al abrirlo, las pestañas «Cuentas», «Solicitudes» y «Kits»', async () => {
     const usuario = userEvent.setup();
     const router = abrir('/entrar');
     await entrarCon(usuario, perfil({ tipo: 'administrador' }));
@@ -196,7 +196,7 @@ describe('CA-1.2 · estado de la cuenta tras verificar', () => {
     await usuario.click(enlace);
     expect(await screen.findByRole('heading', { level: 1, name: 'Panel de administración' })).toBeInTheDocument();
     const pestanas = await screen.findAllByRole('tab');
-    expect(pestanas.map((p) => p.textContent)).toEqual(['Cuentas', 'Solicitudes']);
+    expect(pestanas.map((p) => p.textContent)).toEqual(['Cuentas', 'Solicitudes', 'Kits']);
     expect(screen.getByRole('tab', { name: 'Cuentas' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByText('Próximamente')).toBeNull(); // ya no es la pantalla provisional
     expect(router.state.location.pathname).toBe('/admin');

@@ -1,4 +1,4 @@
-// /admin (CA-1.5, CA-1.6, CA-4.1): pestañas «Cuentas» y «Solicitudes».
+// /admin (CA-1.5, CA-1.6, CA-4.1, CA-11.1): pestañas «Cuentas», «Solicitudes» y «Kits».
 // La ruta ya está protegida por <SoloAdmin>; la seguridad real la imponen RLS y las RPC.
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -6,11 +6,12 @@ import { contarPendientes } from '../../api/cuentasAdmin';
 import { useTituloDocumento } from '../useTituloDocumento';
 import estilos from './Admin.module.css';
 import { PestanaCuentas } from './PestanaCuentas';
+import { PestanaKits } from './PestanaKits';
 import { PestanaSolicitudes } from './PestanaSolicitudes';
 
-type Pestana = 'cuentas' | 'solicitudes';
-const PESTANAS: Pestana[] = ['cuentas', 'solicitudes'];
-const esPestana = (v: string | null): v is Pestana => v === 'cuentas' || v === 'solicitudes';
+type Pestana = 'cuentas' | 'solicitudes' | 'kits';
+const PESTANAS: Pestana[] = ['cuentas', 'solicitudes', 'kits'];
+const esPestana = (v: string | null): v is Pestana => (PESTANAS as (string | null)[]).includes(v);
 
 export function PaginaAdmin() {
   useTituloDocumento('Panel de administración');
@@ -18,7 +19,7 @@ export function PaginaAdmin() {
   const crudo = parametros.get('pestana');
   const activa: Pestana = esPestana(crudo) ? crudo : 'cuentas';
   const [pendientes, setPendientes] = useState<number | null>(null);
-  const botones = useRef<Record<Pestana, HTMLButtonElement | null>>({ cuentas: null, solicitudes: null });
+  const botones = useRef<Record<Pestana, HTMLButtonElement | null>>({ cuentas: null, solicitudes: null, kits: null });
 
   // Contador de «Cuentas (n)». Si falla, la etiqueta queda solo como «Cuentas».
   const [version, setVersion] = useState(0);
@@ -57,7 +58,7 @@ export function PaginaAdmin() {
   }
 
   const etiqueta = (p: Pestana) =>
-    p === 'cuentas' ? (pendientes ? `Cuentas (${pendientes})` : 'Cuentas') : 'Solicitudes';
+    p === 'cuentas' ? (pendientes ? `Cuentas (${pendientes})` : 'Cuentas') : p === 'solicitudes' ? 'Solicitudes' : 'Kits';
 
   return (
     <div className={estilos.pagina}>
@@ -83,7 +84,9 @@ export function PaginaAdmin() {
       </div>
       {/* Sin tabIndex: el panel empieza con chips y botones enfocables (patrón APG). */}
       <div role="tabpanel" id={`panel-${activa}`} aria-labelledby={`pestana-${activa}`}>
-        {activa === 'cuentas' ? <PestanaCuentas alCambiar={recontar} /> : <PestanaSolicitudes />}
+        {activa === 'cuentas' && <PestanaCuentas alCambiar={recontar} />}
+        {activa === 'solicitudes' && <PestanaSolicitudes />}
+        {activa === 'kits' && <PestanaKits />}
       </div>
     </div>
   );
