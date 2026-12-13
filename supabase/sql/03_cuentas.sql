@@ -157,6 +157,21 @@ begin
 end;
 $$;
 
+-- CA-8.6: cuántos caracteres VISIBLES tiene un texto. btrim no quita tabuladores ni
+-- saltos de línea; aquí se quitan también controles, espacios Unicode, caracteres de
+-- ancho cero, de formato y de relleno (no depende del locale). La usan reject_account,
+-- disable_account y 07b_calificaciones.sql. En el cliente, la misma lista está en
+-- client/src/utils/texto.ts (caracteresVisibles). reject_request (04) tiene su copia.
+create or replace function private.caracteres_visibles(p_texto text)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select char_length(regexp_replace(coalesce(p_texto, ''),
+    '[\s\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u115f-\u1160\u1680\u17b4-\u17b5\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]', '', 'g'));
+$$;
+
 -- ---------------------------------------------------------------------
 -- 4. Hook «Before User Created» (lo llama Supabase Auth como supabase_auth_admin)
 --    Escrito desde cero: no copia el ejemplo de la documentación.
@@ -577,11 +592,8 @@ begin
                    and p.user_type = 'administrador' and p.status = 'habilitado') then
     raise exception 'Solo un administrador de COCOA puede hacer esto.' using errcode = '42501';
   end if;
-  -- CA-8.6: cuenta solo caracteres visibles. btrim no quita tabuladores ni saltos
-  -- de línea; aquí se quitan también controles, espacios Unicode, caracteres de
-  -- ancho cero, de formato y de relleno (no depende del locale).
-  if char_length(regexp_replace(coalesce(p_reason, ''),
-       '[\s\u0001-\u001f\u007f-\u00a0\u00ad\u034f\u115f-\u1160\u1680\u17b4-\u17b5\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u2800\u3000\u3164\ufe00-\ufe0f\ufeff\uffa0\U000e0000-\U000e007f]', '', 'g')) < 5 then
+  -- CA-8.6: cuenta solo caracteres visibles (private.caracteres_visibles).
+  if private.caracteres_visibles(p_reason) < 5 then
     raise exception 'Escribe un motivo de al menos 5 caracteres.' using errcode = '22023';
   end if;
   if char_length(btrim(p_reason)) > 500 then
@@ -609,7 +621,8 @@ begin
                    and p.user_type = 'administrador' and p.status = 'habilitado') then
     raise exception 'Solo un administrador de COCOA puede hacer esto.' using errcode = '42501';
   end if;
-  if char_length(btrim(coalesce(p_reason, ''))) < 5 then
+  -- CA-8.6: cuenta solo caracteres visibles, igual que reject_account.
+  if private.caracteres_visibles(p_reason) < 5 then
     raise exception 'Escribe un motivo de al menos 5 caracteres.' using errcode = '22023';
   end if;
   if char_length(btrim(p_reason)) > 500 then
@@ -656,6 +669,7 @@ grant execute on function private.is_admin(), private.is_enabled() to authentica
 
 revoke all on function
   private.tipo_por_correo(text),
+  private.caracteres_visibles(text),
   private.aplicar_confirmacion(uuid, boolean),
   private.crear_perfil(),
   private.al_confirmar_correo(),
