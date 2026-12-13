@@ -531,6 +531,7 @@ describe('CA-9.2 · errores junto al ítem o a las fechas', () => {
     await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     const error = await within(linea(form, 'Trípode')).findByRole('alert');
     expect(error).toHaveTextContent('Ese equipo ya no está disponible en esas fechas. Equipo: Trípode.');
+    await waitFor(() => expect(error).toHaveFocus());
     expect(within(linea(form, 'Tascam DR-40')).queryByRole('alert')).toBeNull();
     expect(within(linea(form, 'Trípode')).getByText('2')).toBeInTheDocument();
     expect(within(form).getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();

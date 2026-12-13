@@ -80,7 +80,9 @@ export function EditorSolicitud({ solicitud: s, ocupada, bloqueada, onGuardar, o
   useEffect(() => {
     if (error?.donde === 'ventana') campoInicio.current?.focus();
     else if (error?.donde === 'general' || error?.donde === 'items') zonaError.current?.focus();
-  }, [error]);
+    // Error de un equipo (CA-9.2): el foco va al mensaje, junto a su línea.
+    else if (error?.donde === 'item') document.getElementById(`${id}-error-${error.productoId}`)?.focus();
+  }, [error, id]);
 
   const cambiarVentana = (campo: keyof Ventana) => (e: { target: { value: string } }) => {
     setVentana((v) => ({ ...v, [campo]: e.target.value }));
@@ -261,7 +263,7 @@ export function EditorSolicitud({ solicitud: s, ocupada, bloqueada, onGuardar, o
                     Quitar
                   </button>
                 </div>
-                {errorLinea && <p id={idErrorLinea} className={formulario.errorCampo} role="alert">{errorLinea}</p>}
+                {errorLinea && <p id={idErrorLinea} tabIndex={-1} className={formulario.errorCampo} role="alert">{errorLinea}</p>}
               </li>
             );
           })}
