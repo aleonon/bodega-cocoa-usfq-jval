@@ -50,6 +50,7 @@ beforeEach(() => {
   vi.mocked(cuenta.obtenerMiPerfil).mockReset().mockImplementation(async (id) =>
     id === ADMIN.id ? perfilDe(ADMIN, 'administrador') : perfilDe(ANA, 'estudiante'));
   vi.mocked(cuenta.verificarCodigo).mockReset().mockImplementation(async () => { avisarSesion(ADMIN); return ADMIN; });
+  vi.mocked(cuenta.salir).mockReset().mockResolvedValue(true);
   vi.mocked(cuentasAdmin.listarCuentas).mockClear();
   vi.mocked(solicitudes.listarSolicitudesAdmin).mockClear();
 });
@@ -89,12 +90,33 @@ describe('CA-12.5 · /admin sin sesión pide entrar y vuelve a la pestaña', () 
     await waitFor(() => expect(solicitudes.listarSolicitudesAdmin).toHaveBeenCalled());
   });
 
-  it('con sesión de administrador entra directo a la pestaña pedida', async () => {
+  it('con sesión de administrador entra directo a la pestaña pedida (no la de por defecto)', async () => {
     vi.mocked(cuenta.obtenerSesion).mockResolvedValue(ADMIN);
-    const router = abrir('/admin?pestana=cuentas');
-    expect(await pestana(/^Cuentas/)).toBeInTheDocument();
+    const router = abrir('/admin?pestana=solicitudes');
+    expect(await pestana(/^Solicitudes$/)).toBeInTheDocument();
     expect(router.state.location.pathname).toBe('/admin');
-    expect(router.state.location.search).toBe('?pestana=cuentas');
+    expect(router.state.location.search).toBe('?pestana=solicitudes');
+  });
+
+  it('si la sesión expira estando en /admin, pide entrar y guarda la pestaña', async () => {
+    vi.mocked(cuenta.obtenerSesion).mockResolvedValue(ADMIN);
+    const router = abrir('/admin?pestana=solicitudes');
+    await pestana(/^Solicitudes$/);
+    await act(async () => avisarSesion(null));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
+    expect(router.state.location.search).toBe(volverDe('/admin?pestana=solicitudes'));
+    expect(document.body).not.toHaveTextContent('solo para el personal de COCOA');
+  });
+
+  it('al pulsar «Salir» en /admin va a la portada, sin el aviso de «solo para el personal»', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(cuenta.obtenerSesion).mockResolvedValue(ADMIN);
+    vi.mocked(cuenta.salir).mockImplementation(async () => { avisarSesion(null); return true; });
+    const router = abrir('/admin?pestana=solicitudes');
+    await pestana(/^Solicitudes$/);
+    await usuario.click(screen.getByRole('button', { name: 'Salir' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    expect(document.body).not.toHaveTextContent('solo para el personal de COCOA');
   });
 
   it('con sesión de estudiante sigue el aviso de siempre y no va a /entrar', async () => {
