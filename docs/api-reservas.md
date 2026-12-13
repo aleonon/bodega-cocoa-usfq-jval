@@ -290,7 +290,7 @@ El administrador cambia las fechas y los equipos de una solicitud `pendiente` o 
 - **Quién:** administrador habilitado. Un estudiante recibe «Solo un administrador de COCOA puede hacer esto.» aunque la solicitud sea suya (CA-9.5). `anon` no puede ejecutarla.
 - **Parámetros:**
   - `p_id` `bigint`.
-  - `p_start`, `p_end` `timestamptz` (ISO con zona). Se aplican **las mismas reglas que `set_cart_window`** (CA-3.3): inicio futuro, fin posterior, intervalos de 30 minutos y horario de retiro. Por eso **una aprobada cuyo inicio ya pasó no se puede editar** (SUPUESTO S2).
+  - `p_start`, `p_end` `timestamptz` (ISO con zona). Se aplican **las mismas reglas que `set_cart_window`** (CA-3.3): inicio futuro, fin posterior, intervalos de 30 minutos y horario de retiro. Por eso **una aprobada cuyo inicio ya pasó no se puede editar** (SUPUESTO, [P13](preguntas-abiertas.md)). La edición no revisa si la cuenta del solicitante está bloqueada (SUPUESTO, [P14](preguntas-abiertas.md)).
   - `p_items` `jsonb`: la lista **completa** como debe quedar, `[{ "product_id": 10, "quantity": 2 }, …]`. Lo que no aparece se quita. Un producto repetido se suma. De 1 a 200 renglones, cantidades enteras de 1 a 1000. Solo productos: una solicitud ya guarda los kits como sus componentes.
   - `p_reason` `text`, opcional (hasta 500 caracteres). Va al historial y al aviso para la persona.
 - **Qué hace, en UNA transacción (todo o nada):**
@@ -301,6 +301,10 @@ El administrador cambia las fechas y los equipos de una solicitud `pendiente` o 
   5. Deja `audit_log` (`action = 'request_edited'`) con `antes` y `despues` (ventana, ítems, unidades y lotes retenidos), `cambios`, `estado` y `motivo` (CA-9.1).
   6. Deja un aviso en `email_outbox` (`kind = 'request_edited'`, `to_email` = solicitante) con `antes`, `despues` (sin unidades concretas), `cambios` (`fechas`, `agregados`, `quitados`, `cantidades`) y `motivo` (CA-9.3). Por ahora no se envía ningún correo real (A5).
 - **Devuelve:** `{ ok: true, request_id, status, start_at, end_at, items: [{ product_id, product, quantity }] }`.
+- **Concurrencia: razonada, no probada.** Las pruebas de PGlite son de una sola conexión, y `scripts/probar-concurrencia.mjs` todavía no cubre `edit_request` (diferido). Lo que se espera por diseño:
+  - Nunca hay doble reserva: la garantía es la restricción `EXCLUDE` y el `FOR UPDATE` de los lotes.
+  - Dos administradores que intercambian unidades a la vez pueden recibir «no disponible» aunque la unidad quede libre al terminar la otra edición. Es un error por exceso de prudencia: se reintenta.
+  - Un interbloqueo poco probable termina en el mensaje genérico, sin cambios.
 - **Errores:**
 
 | Situación | `error.code` | `error.message` |
