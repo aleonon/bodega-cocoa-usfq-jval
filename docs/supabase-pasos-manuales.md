@@ -19,8 +19,9 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 9. [`supabase/sql/06c_notificaciones.sql`](../supabase/sql/06c_notificaciones.sql) y luego tu copia local `supabase/sql/06c_token.local.sql`: correos de avisos (ver el paso 5g). Van **después** del 06b y **antes** del 07.
 10. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
 11. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql): calificaciones, multas y sanciones (ver el paso 5f). Va **después** del 03.
+- [`supabase/sql/07c_kits_admin.sql`](../supabase/sql/07c_kits_admin.sql): kits desde el panel (ver el bloque «Kits (07c)»). Va **después** del 07b.
 
-El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existe `07c` en el repositorio: cuando llegue, se pega en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05, `06c_token` tras el 06c).
+El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05, `06c_token` tras el 06c).
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -284,6 +285,25 @@ Si algún día vuelves a pegar el 03 o el 04, no hace falta volver a pegar el 06
 | `select to_char(private.hora_envio_admin('2026-12-14 02:00-05') at time zone 'America/Guayaquil', 'HH24:MI');` | `06:30` |
 | `select status, count(*) from public.email_outbox group by 1;` | Las filas que ya había antes del 06c, en `omitido` |
 | `select has_function_privilege('authenticated', 'public.mail_mark(text, bigint[], boolean, text)', 'execute');` | `false` |
+
+## Kits (07c): pegar en Supabase (CA-11.1 a CA-11.4, 13 dic 2026)
+
+El administrador crea y edita kits (nombre, descripción y equipos × cantidad) desde la pestaña «Kits» de `/admin`, y los archiva o restaura. No cambia el SQL del profesor: escribe filas en sus tablas `kits` y `kit_items` y guarda el archivado en una tabla aparte.
+
+En el **SQL Editor**, **después del 07b**, el archivo completo y **Run**:
+
+- [`supabase/sql/07c_kits_admin.sql`](../supabase/sql/07c_kits_admin.sql). Crea la tabla `kit_archive`, una política que oculta los kits archivados del catálogo (`v_kits`), un trigger que impide agregarlos al carrito y las funciones `admin_listar_kits`, `admin_guardar_kit` y `admin_archivar_kit`. Si falla con «Falta 03_cuentas.sql…» o «Falta 04_reservas.sql…», pega primero ese archivo. Es idempotente: no borra datos.
+
+Archivar un kit lo quita de los carritos que lo tenían (el carrito no reserva). Las solicitudes ya enviadas no cambian: guardan los equipos del kit, no el kit.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select to_regclass('public.kit_archive');` | `kit_archive` (no `null`) |
+| `select polname, polpermissive from pg_policy where polrelid = 'public.kits'::regclass;` | Incluye `kits: ocultar archivados` con `polpermissive = false` |
+| `select tgname from pg_trigger where tgrelid = 'public.cart_items'::regclass and tgname = 'cocoa_kit_archivado';` | 1 fila |
+| `select has_function_privilege('anon', 'public.admin_guardar_kit(bigint, text, text, jsonb)', 'execute');` | `false` |
 
 ## 6. Envío de correos
 

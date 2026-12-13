@@ -1,6 +1,6 @@
 # API de cuentas para la interfaz
 
-> Funciones de la base para gestionar cuentas desde el panel del administrador. Scripts: [`03_cuentas.sql`](../supabase/sql/03_cuentas.sql), [`07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql) y [`07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). En el cliente, **solo** [`client/src/api/cuentasAdmin.ts`](../client/src/api/cuentasAdmin.ts) las llama.
+> Funciones de la base para gestionar cuentas desde el panel del administrador. Scripts: [`03_cuentas.sql`](../supabase/sql/03_cuentas.sql), [`07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql) y [`07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). En el cliente, **solo** [`client/src/api/cuentasAdmin.ts`](../client/src/api/cuentasAdmin.ts) las llama. Los kits ([`07c_kits_admin.sql`](../supabase/sql/07c_kits_admin.sql), con su propio archivo de API) están en la sección «Kits», al final.
 > Todas son `SECURITY DEFINER` con `search_path = ''`, validan **dentro** que quien llama sea administrador habilitado (`auth.uid()`), dejan fila en `audit_log` y no se pueden ejecutar sin sesión (`REVOKE` a `public` y `anon`). Actualizado: 12 dic 2026.
 
 ## Lecturas (RLS)
@@ -121,4 +121,45 @@ await supabase.rpc('admin_registrar_sancion', { p_id: idCuenta, p_tipo: 'multa',
 const { data: historial } = await supabase.rpc('admin_historial_cuenta', { p_id: idCuenta });
 await supabase.rpc('disable_account', { p_id: idCuenta, p_reason: 'Equipo no devuelto' }); // bloquear
 await supabase.rpc('enable_account', { p_id: idCuenta });                                 // desbloquear
+```
+
+## Kits · 07c · CA-11.1 a CA-11.4
+
+Solo el administrador habilitado. En el cliente, solo [`client/src/api/kitsAdmin.ts`](../client/src/api/kitsAdmin.ts) las llama. Ninguna expone campos de tienda (`discount_pct`, `legacy_carts_count`, `available_count`) ni toca la foto del kit. Cada cambio deja una fila en `audit_log` (`kit_created`, `kit_updated`, `kit_archived`, `kit_restored`).
+
+### `admin_listar_kits() returns jsonb`
+
+Todos los kits, también los archivados (primero los activos, por nombre): `[{ id, nombre, slug, descripcion, image_url, archivado, archivado_el, componentes: [{ product_id, producto, cantidad }] }]`. Las filas repetidas de un mismo producto (los kits del profesor tienen algunas) se suman.
+
+### `admin_guardar_kit(p_id bigint, p_nombre text, p_descripcion text, p_componentes jsonb) returns jsonb`
+
+Crea el kit si `p_id` es `null`; si no, lo actualiza. Devuelve `{ id, slug }`. Todo ocurre en una transacción: nombre, descripción y la lista de equipos, que **reemplaza** la anterior.
+
+- `p_componentes`: `[{ "product_id": 13, "quantity": 2 }, …]`. Al menos uno. Cada producto debe existir y cada cantidad debe ser un entero de 1 a 99. Si un producto se repite, se suman las cantidades (el total tampoco puede pasar de 99).
+- Nombre: de 1 a 120 caracteres, con al menos uno visible. Descripción: opcional, hasta 2000; si solo tiene espacios, queda vacía.
+- Slug: solo al crear, a partir del nombre (minúsculas, sin tildes, con guiones). Si ya existe, se agrega `-2`, `-3`… Al editar, el slug no cambia, para no romper enlaces.
+- Las solicitudes ya enviadas no cambian: guardan los equipos del kit en `request_items` al enviarse (CA-11.3).
+- Las filas nuevas de `kit_items` llevan `source = 'admin'` y `asset_id` vacío. Las anteriores (con su `asset_id` y su `source`) quedan completas en `audit_log.details.antes`. `total_count` y `available_count` del profesor no se recalculan.
+
+### `admin_archivar_kit(p_id bigint, p_archivar boolean)`
+
+`true` archiva y `false` restaura. Un kit archivado desaparece de `v_kits` para todos, no se puede agregar al carrito («Este kit ya no está disponible.») y se quita de los carritos que lo tenían. Restaurar lo devuelve tal como estaba.
+
+### Errores de kits
+
+| Función | Código | Mensaje |
+| --- | --- | --- |
+| las tres | `42501` | «Necesitas iniciar sesión.» · «Solo un administrador de COCOA puede hacer esto.» |
+| `admin_guardar_kit` | `22023` | «Escribe el nombre del kit.» · «El nombre no puede pasar de 120 caracteres.» · «La descripción no puede pasar de 2000 caracteres.» · «Agrega al menos un equipo al kit.» · «Hay un equipo que no es válido.» · «La cantidad de cada equipo debe ser un número entero de 1 a 99.» |
+| `admin_guardar_kit` | `P0002` | «Uno de los equipos ya no existe en el catálogo.» · «No encontramos ese kit.» |
+| `admin_archivar_kit` | `22023` / `P0002` | «Ese kit ya estaba archivado.» · «Ese kit no estaba archivado.» / «No encontramos ese kit.» |
+| `add_to_cart` (04, por el trigger de 07c) | `22023` | «Este kit ya no está disponible.» |
+
+```ts
+const { data: kits } = await supabase.rpc('admin_listar_kits');
+const { data: kit } = await supabase.rpc('admin_guardar_kit', {
+  p_id: null, p_nombre: 'Kit Entrevista', p_descripcion: null,
+  p_componentes: [{ product_id: 5, quantity: 2 }, { product_id: 10, quantity: 1 }],
+}); // { id, slug }
+await supabase.rpc('admin_archivar_kit', { p_id: kit.id, p_archivar: true });
 ```
