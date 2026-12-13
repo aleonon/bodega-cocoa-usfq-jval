@@ -407,30 +407,31 @@ language plpgsql
 set search_path = ''
 as $$
 declare
-  v_n integer;
+  v_ids bigint[];
 begin
   with v as (
     update public.requests r
        set status = 'vencida', resolved_at = now()
      where r.status = 'pendiente' and r.start_at <= now()
     returning r.id
-  ), a as (
-    update public.asset_reservations ar set active = false
-     where ar.active and ar.request_id in (select id from v)
-    returning 1
-  ), s as (
-    update public.stock_reservations sr set active = false
-     where sr.active and sr.request_id in (select id from v)
-    returning 1
-  ), l as (
-    insert into public.audit_log (actor_id, action, target_table, target_id, details)
-    select null, 'request_expired', 'requests', v.id::text,
-           jsonb_build_object('desde', 'pendiente', 'hacia', 'vencida')
-      from v
-    returning 1
   )
-  select count(*) into v_n from v;
-  return v_n;
+  select array_agg(v.id) into v_ids from v;
+  if v_ids is null then
+    return 0;
+  end if;
+  -- Sentencias APARTE (no CTE de la misma sentencia): cada una toma una instantánea
+  -- nueva y ve las reservas que una edición (edit_request, 06) confirmó mientras
+  -- este UPDATE esperaba el bloqueo de la solicitud. En una sola sentencia, esas
+  -- reservas nuevas quedarían activas en una solicitud vencida.
+  update public.asset_reservations ar set active = false
+   where ar.active and ar.request_id = any (v_ids);
+  update public.stock_reservations sr set active = false
+   where sr.active and sr.request_id = any (v_ids);
+  insert into public.audit_log (actor_id, action, target_table, target_id, details)
+  select null, 'request_expired', 'requests', x.id::text,
+         jsonb_build_object('desde', 'pendiente', 'hacia', 'vencida')
+    from unnest(v_ids) as x (id);
+  return cardinality(v_ids);
 end;
 $$;
 
@@ -935,9 +936,11 @@ begin
 
   -- Lotes: se bloquean y se comprueba que lo reservado todavía cabe
   -- (por si el lote se redujo después de enviar).
+  -- Mismo orden que private.asignar_unidades (producto y luego lote): evita
+  -- interbloqueos con submit_request y edit_request.
   perform 1 from public.stock_items si
    where si.id in (select sr.stock_item_id from public.stock_reservations sr where sr.request_id = p_id)
-   order by si.id
+   order by si.product_id, si.id
      for update;
   -- Se compara el PICO de ocupación simultánea dentro de la ventana (no la
   -- suma de todo lo que se solapa): dos reservas que no coinciden entre sí no
