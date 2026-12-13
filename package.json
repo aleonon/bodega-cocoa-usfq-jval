@@ -2,13 +2,18 @@
   "name": "bodega-cocoa-raiz",
   "private": true,
   "type": "module",
-  "description": "Pruebas de SQL de Bodega COCOA 2.0 (el cliente vive en client/).",
+  "description": "Pruebas de SQL y script de correos de Bodega COCOA 2.0 (el cliente vive en client/).",
   "scripts": {
     "test:sql": "node --test \"supabase/tests/**/*.test.mjs\"",
+    "test:correos": "node --test scripts/enviar-correos.test.mjs",
+    "enviar:correos": "node scripts/enviar-correos.mjs",
     "probar:concurrencia": "node scripts/probar-concurrencia.mjs"
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.5.16",
     "@supabase/supabase-js": "2.119.0"
+  },
+  "dependencies": {
+    "nodemailer": "10.6.6"
   }
 }
