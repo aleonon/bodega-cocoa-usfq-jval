@@ -1,7 +1,7 @@
 # API de reservas (carrito, solicitudes y decisión del administrador)
 
-Contrato de `supabase/sql/04_reservas.sql` y `supabase/sql/06_editar_solicitud.sql` para quien construye la interfaz. **No hace falta leer el SQL.**
-Criterios cubiertos: CA-3.1 a CA-3.9 y CA-4.1 a CA-4.7 de `docs/specs/01-recorrido-2-dic.md`, y CA-9.1 a CA-9.5 de `docs/specs/02-ajustes-cliente.md`. **CA-4.4 («el administrador no edita») quedó reemplazado por CA-9.1 a CA-9.5 (RC2-01)**: ver [`edit_request`](#edit_requestp_id-p_start-p_end-p_items-p_reason).
+Contrato de `supabase/sql/04_reservas.sql`, `supabase/sql/06_editar_solicitud.sql` y `supabase/sql/06b_entrega.sql` para quien construye la interfaz. **No hace falta leer el SQL.**
+Criterios cubiertos: CA-3.1 a CA-3.9 y CA-4.1 a CA-4.7 de `docs/specs/01-recorrido-2-dic.md`, y CA-9.1 a CA-9.5 y CA-10.1 a CA-10.5 de `docs/specs/02-ajustes-cliente.md`. **CA-4.4 («el administrador no edita») quedó reemplazado por CA-9.1 a CA-9.5 (RC2-01)**: ver [`edit_request`](#edit_requestp_id-p_start-p_end-p_items-p_reason).
 
 ## Reglas generales
 
@@ -342,6 +342,53 @@ En el cliente: `editarSolicitud(id, { inicio, fin, items: [{ productoId, cantida
 
 **Estudiante y cancelación (CA-9.5):** no existe ninguna función para que la persona edite o cancele su solicitud, y las tablas siguen sin `insert`, `update` ni `delete` para `authenticated`.
 
+## `deliver_request(p_id, p_checked_product_ids)`
+
+El administrador entrega una solicitud `aprobada` tras marcar el checklist: pasa a `en_prestamo` (CA-10.1, CA-10.2, RC2-02). Vive en `06b_entrega.sql`.
+
+- **Quién:** administrador habilitado. Un estudiante recibe «Solo un administrador de COCOA puede hacer esto.» (`42501`, CA-10.5). `anon` no puede ejecutarla.
+- **Parámetros:**
+  - `p_id` `bigint`.
+  - `p_checked_product_ids` `bigint[]`: los `product_id` marcados en el checklist. Deben ser **exactamente** los de la solicitud (los de `items` en `admin_requests`): ni falta ni sobra uno. El orden y los repetidos no importan.
+- **Ventana:** **no** exige que el inicio sea futuro. Lo normal es entregar el día del retiro, con la ventana ya empezada. Si se entrega **antes** del inicio, la entrega se acepta y las reservas **no cambian**: siguen cubriendo `[inicio, fin)`, así que entre la entrega y el inicio la unidad está fuera, pero figura libre para otra solicitud cuya ventana termine antes del inicio (SUPUESTO, [P15](preguntas-abiertas.md)). `audit_log` lo marca con `antes_del_inicio: true`.
+- **Qué hace, en una transacción:**
+  1. Bloquea la solicitud (`for update`): una entrega y una edición, aprobación o devolución de la misma solicitud van en fila.
+  2. Exige el estado `aprobada` y el checklist completo.
+  3. Guarda `status = 'en_prestamo'`, `delivered_by` (quien llama) y `delivered_at` (`now()`). Las unidades siguen retenidas.
+  4. Deja `audit_log` (`action = 'request_delivered'`, `details`: `desde`, `hacia`, `delivered_at`, `antes_del_inicio` e `items`).
+  5. Deja un aviso en `email_outbox` (`kind = 'request_delivered'`, `to_email` = solicitante, `payload`: `request_id`, `delivered_at`, `start_at`, `end_at` e `items`, sin unidades concretas). Por ahora no se envía ningún correo real.
+- **Devuelve:** `{ ok: true, request_id, status: 'en_prestamo', delivered_by, delivered_by_name, delivered_at }`.
+- **Una solicitud en préstamo nunca vence:** `expire_requests` y el vencimiento perezoso solo tocan `pendiente`. Tampoco se edita: `edit_request` responde «Esta solicitud ya no se puede editar.» (CA-9.4).
+
+| Situación | `error.code` | `error.message` |
+|---|---|---|
+| No es administrador (CA-10.5) | `42501` | «Solo un administrador de COCOA puede hacer esto.» |
+| No existe | `P0002` | «No encontramos esa solicitud.» |
+| Estado distinto de `aprobada` | `22023` | «La solicitud está «pendiente» y no se puede entregar.» (con el estado que tenga) |
+| Falta marcar algún equipo, o la lista está vacía o es `null` | `22023` | «Marca todos los equipos antes de confirmar la entrega.» |
+| Sobra un producto que no es de la solicitud, o hay un `null` en la lista | `22023` | «La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.» |
+
+## `return_request(p_id, p_checked_product_ids)`
+
+El administrador recibe la devolución de una solicitud `en_prestamo` con el mismo checklist: pasa a `devuelta` (CA-10.4). Vive en `06b_entrega.sql`. Sin PDF de devolución.
+
+- **Quién y parámetros:** igual que `deliver_request`.
+- **Qué hace:** bloquea la solicitud, exige `en_prestamo` y el checklist completo. Guarda `status = 'devuelta'`, `returned_by` y `returned_at`, y **desactiva sus reservas** (`active = false`, como un rechazo): desde ese momento sus unidades quedan libres para otras solicitudes, también en lo que quedaba de su ventana. Deja `audit_log` (`action = 'request_returned'`, `details`: `desde`, `hacia`, `returned_at`, `despues_del_fin`, `unidades_liberadas` e `items`). No deja aviso en `email_outbox`.
+- **Devuelve:** `{ ok: true, request_id, status: 'devuelta', returned_by, returned_by_name, returned_at }`.
+- **Errores:** los de `deliver_request`, con «La solicitud está «aprobada» y no se puede recibir.» y «Marca todos los equipos antes de confirmar la devolución.».
+- **Préstamo que pasa de su fin:** mientras no se registre la devolución, la solicitud sigue `en_prestamo`, pero sus reservas terminan en `end_at`: después de esa hora las unidades figuran libres aunque no hayan vuelto (SUPUESTO, [P16](preguntas-abiertas.md); sin multas ni recordatorios).
+
+```ts
+const { data, error } = await supabase.rpc('deliver_request', {
+  p_id: 42,
+  p_checked_product_ids: [10, 5],        // todos los product_id de la solicitud
+});
+if (error) mostrarError(error.message);  // «La solicitud está «en_prestamo» y no se puede entregar.»
+else generarPdf(data.delivered_at, data.delivered_by_name);
+```
+
+En el cliente: `entregarSolicitud(id, marcados)` y `registrarDevolucion(id, marcados)` en `client/src/api/solicitudes.ts`. Lanzan `ErrorSolicitudes` con el mensaje de la base y el estado ya con su rótulo («La solicitud está «En préstamo»…»). El PDF de entrega (CA-10.3) se arma en el navegador con `armarComprobanteEntrega` (`client/src/utils/comprobanteEntrega.ts`) a partir de `admin_requests`: sin series ni costos.
+
 ---
 
 ## Vistas
@@ -349,7 +396,7 @@ En el cliente: `editarSolicitud(id, { inicio, fin, items: [{ productoId, cantida
 ### `admin_requests` (bandeja de /admin, CA-4.1)
 
 - **Quién:** administrador. Cualquier otra persona recibe **cero filas** (no error).
-- **Columnas:** `id`, `status`, `status_label` («Pendiente de aprobación», «Aprobada», «En préstamo», «Devuelta», «Rechazada», «Cancelada», «Vencida»), `user_id`, `requester_name`, `requester_email`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_by`, `resolved_at`, `items` (`[{ product_id, product, quantity }]`, ya expandidos; un kit aparece como sus componentes).
+- **Columnas:** `id`, `status`, `status_label` («Pendiente de aprobación», «Aprobada», «En préstamo», «Devuelta», «Rechazada», «Cancelada», «Vencida»), `user_id`, `requester_name`, `requester_email`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_by`, `resolved_at`, `items` (`[{ product_id, product, quantity }]`, ya expandidos; un kit aparece como sus componentes), y al final (06b) `delivered_by`, `delivered_by_name`, `delivered_at`, `returned_by`, `returned_by_name`, `returned_at` (`null` mientras no haya entrega o devolución).
 - Sin series, costos ni notas.
 
 ```ts
@@ -363,7 +410,7 @@ const { data, error } = await supabase
 ### `my_requests` (solicitudes de la persona)
 
 - **Quién:** cualquier sesión; cada persona ve solo las suyas.
-- **Columnas:** `id`, `status`, `status_label`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_at`, `items`.
+- **Columnas:** `id`, `status`, `status_label`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_at`, `items`, y al final (06b) `delivered_at` y `returned_at`. **Quién** entregó o recibió no se expone a la persona (tampoco `resolved_by`): es dato de otra cuenta.
 
 ```ts
 const { data, error } = await supabase

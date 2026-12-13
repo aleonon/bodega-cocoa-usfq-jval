@@ -14,8 +14,11 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 4. Tu copia local `supabase/sql/03b_admins.local.sql` (ver el paso 5).
 5. [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql): carrito, solicitudes y reservas.
 6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
-7. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
-8. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql): el administrador edita fechas y equipos de una solicitud (ver el paso 5d). Va **después** del 04; no depende del 05 ni del 07.
+7. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql): el administrador edita fechas y equipos de una solicitud (ver el paso 5d). Va **después** del 04.
+8. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql): entrega con checklist y devolución (ver el paso 5e). Va **después** del 04.
+9. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
+
+El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existen `06c`, `07b` ni `07c` en el repositorio: cuando lleguen, se pegan en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05).
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -215,6 +218,29 @@ Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06 (la fun
 | `select pg_get_constraintdef(oid) like '%request_edited%' from pg_constraint where conname = 'email_outbox_kind_check';` | `true` |
 | Tras editar una solicitud en /admin: `select action, details->'cambios' from public.audit_log where action = 'request_edited' order by id desc limit 1;` | Una fila con lo que cambió |
 | Y: `select kind, to_email, payload->'cambios' from public.email_outbox where kind = 'request_edited' order by id desc limit 1;` | El aviso para la persona solicitante |
+
+## 5e. Pegar en Supabase: entrega y devolución (CA-10.1 a CA-10.5, 13 dic 2026)
+
+El administrador entrega una solicitud **aprobada** desde **/admin → Solicitudes → Entregar**. Marca cada equipo en un checklist, la solicitud pasa a **En préstamo** y se descarga el comprobante en PDF. Después registra la devolución con el mismo checklist, y la solicitud pasa a **Devuelta** con sus unidades libres.
+
+En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
+
+1. **Otra vez** [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql). Agrega a `requests` las columnas `delivered_by`, `delivered_at`, `returned_by` y `returned_at` (vacías en las solicitudes que ya existen). Agrega el aviso `request_delivered` a la cola de correos y suma esas columnas **al final** de las vistas `admin_requests` y `my_requests`; las columnas que ya tenían no cambian. Es idempotente: no borra datos.
+2. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql). Crea las funciones `deliver_request` y `return_request`. Si el 04 nuevo no está aplicado, se detiene con «Falta la versión nueva de 04_reservas.sql (entrega y devolución): vuelve a pegarlo completo antes que este script.» y no cambia nada. Es idempotente.
+
+Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06b (las funciones siguen ahí), pero hacerlo no daña nada.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+|---|---|
+| `select oid::regprocedure from pg_proc where proname in ('deliver_request', 'return_request', 'exigir_checklist') order by 1;` | 3 filas: `deliver_request(bigint,bigint[])`, `return_request(bigint,bigint[])` y `private.exigir_checklist(bigint,bigint[],text)` |
+| `select has_function_privilege('anon', 'public.deliver_request(bigint, bigint[])', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.deliver_request(bigint, bigint[])', 'execute') as autenticado_puede, has_function_privilege('authenticated', 'private.exigir_checklist(bigint, bigint[], text)', 'execute') as privada;` | `false`, `true`, `false` (la función igual exige administrador dentro) |
+| `select column_name from information_schema.columns where table_name = 'admin_requests' order by ordinal_position desc limit 6;` | `returned_at`, `returned_by_name`, `returned_by`, `delivered_at`, `delivered_by_name`, `delivered_by` |
+| `select pg_get_constraintdef(oid) like '%request_delivered%' from pg_constraint where conname = 'email_outbox_kind_check';` | `true` |
+| Tras entregar una solicitud en /admin: `select status, delivered_by is not null as quien, delivered_at from public.requests where id = <id>;` | `en_prestamo`, `true` y la hora de la entrega |
+| Y: `select action, details->>'antes_del_inicio' from public.audit_log where action = 'request_delivered' order by id desc limit 1;` | Una fila; `true` si se entregó antes del inicio de la ventana |
+| Tras registrar la devolución: `select count(*) from public.asset_reservations where request_id = <id> and active;` | `0` (las unidades quedaron libres) |
 
 ## 6. Envío de correos
 
