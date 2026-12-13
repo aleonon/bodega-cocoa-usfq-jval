@@ -15,7 +15,8 @@
 --      asset_reservations, stock_reservations.
 --   3. Llaves foráneas hacia el catálogo del profesor (se recrean si faltan).
 --   4. Nuevos tipos de aviso en email_outbox.
---   5. Funciones privadas (validación de ventana, disponibilidad, vencimiento).
+--   5. Funciones privadas (validación de ventana, disponibilidad, vencimiento,
+--      asignación de unidades compartida con 06_editar_solicitud.sql).
 --   6. RPC del carrito: get_cart, add_to_cart, remove_from_cart, set_cart_window.
 --   7. RPC de disponibilidad y envío: get_availability, expire_requests, submit_request.
 --   8. RPC del administrador: approve_request, reject_request.
@@ -221,7 +222,8 @@ end $$;
 alter table public.email_outbox drop constraint if exists email_outbox_kind_check;
 alter table public.email_outbox add constraint email_outbox_kind_check
   check (kind in ('account_pending', 'account_approved', 'account_rejected', 'account_disabled',
-                  'request_submitted', 'request_approved', 'request_rejected'));
+                  'request_submitted', 'request_approved', 'request_rejected',
+                  'request_edited'));  -- request_edited: lo usa 06_editar_solicitud.sql
 
 -- ---------------------------------------------------------------------
 -- 5. Funciones privadas (no se exponen a la Data API)
@@ -429,6 +431,90 @@ begin
   )
   select count(*) into v_n from v;
   return v_n;
+end;
+$$;
+
+-- Asigna unidades concretas a los request_items de una solicitud en la ventana
+-- dada. La comparten submit_request (04) y edit_request (06): misma lógica, mismo
+-- orden de bloqueo y mismo mensaje. Si un ítem no alcanza, lanza el error y la
+-- transacción de quien la llamó se deshace completa (todo o nada).
+-- Sin SECURITY DEFINER: solo la llaman RPC que ya lo son (y ya validaron la sesión).
+-- Supone que la solicitud no tiene reservas propias en conflicto (submit: es nueva;
+-- edit: borra antes las suyas).
+create or replace function private.asignar_unidades(p_req_id bigint, p_during tstzrange)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+declare
+  v_falta  integer;
+  v_usado  integer;
+  v_toma   integer;
+  r        record;
+  a        record;
+  s        record;
+begin
+  -- Productos en orden de id (orden de bloqueo estable).
+  for r in
+    select ri.product_id, ri.quantity, p.name
+      from public.request_items ri
+      join public.products p on p.id = ri.product_id
+     where ri.request_id = p_req_id
+     order by ri.product_id
+  loop
+    v_falta := r.quantity;
+
+    -- 1) Unidades con serie, candidatas por id. El NOT EXISTS solo evita intentos
+    --    inútiles; la garantía es la restricción EXCLUDE. Si otra transacción
+    --    tomó la unidad, el INSERT espera a que termine: si confirmó, salta
+    --    exclusion_violation y se prueba la siguiente; si se deshizo, entra.
+    --    No se usa SKIP LOCKED: no hace falta y podría saltar unidades libres.
+    for a in
+      select x.id
+        from public.assets x
+       where x.product_id = r.product_id and x.status = 'disponible'
+         and not exists (select 1 from public.asset_reservations ar
+                          where ar.asset_id = x.id and ar.active and ar.during && p_during)
+       order by x.id
+    loop
+      exit when v_falta = 0;
+      begin
+        insert into public.asset_reservations (request_id, asset_id, during)
+        values (p_req_id, a.id, p_during);
+        v_falta := v_falta - 1;
+      exception when exclusion_violation then
+        null;  -- la tomó otra solicitud: siguiente candidata
+      end;
+    end loop;
+
+    -- 2) Lotes por cantidad: bloqueo de fila del lote y suma de lo ya reservado.
+    if v_falta > 0 then
+      for s in
+        select si.id, si.quantity
+          from public.stock_items si
+         where si.product_id = r.product_id
+         order by si.id
+           for update
+      loop
+        exit when v_falta = 0;
+        select coalesce(sum(sr.quantity), 0)::integer into v_usado
+          from public.stock_reservations sr
+         where sr.stock_item_id = s.id and sr.active and sr.during && p_during;
+        v_toma := least(v_falta, s.quantity - v_usado);
+        if v_toma > 0 then
+          insert into public.stock_reservations (request_id, stock_item_id, quantity, during)
+          values (p_req_id, s.id, v_toma, p_during);
+          v_falta := v_falta - v_toma;
+        end if;
+      end loop;
+    end if;
+
+    if v_falta > 0 then
+      -- Deshace TODO lo anterior de la llamada (todo o nada).
+      raise exception 'Ese equipo ya no está disponible en esas fechas. Equipo: %.', r.name
+        using errcode = 'P0001', detail = format('product_id=%s', r.product_id);
+    end if;
+  end loop;
 end;
 $$;
 
@@ -722,12 +808,6 @@ declare
   v_vencido  boolean;
   v_during   tstzrange;
   v_req_id   bigint;
-  v_falta    integer;
-  v_usado    integer;
-  v_toma     integer;
-  r          record;
-  a          record;
-  s          record;
 begin
   if char_length(v_purpose) > 500 then
     raise exception 'El propósito no puede pasar de 500 caracteres.' using errcode = '22023';
@@ -773,67 +853,8 @@ begin
     ) x
    group by x.product_id;
 
-  -- Asigna unidades concretas. Productos en orden de id (orden de bloqueo estable).
-  for r in
-    select ri.product_id, ri.quantity, p.name
-      from public.request_items ri
-      join public.products p on p.id = ri.product_id
-     where ri.request_id = v_req_id
-     order by ri.product_id
-  loop
-    v_falta := r.quantity;
-
-    -- 1) Unidades con serie, candidatas por id. El NOT EXISTS solo evita intentos
-    --    inútiles; la garantía es la restricción EXCLUDE. Si otra transacción
-    --    tomó la unidad, el INSERT espera a que termine: si confirmó, salta
-    --    exclusion_violation y se prueba la siguiente; si se deshizo, entra.
-    --    No se usa SKIP LOCKED: no hace falta y podría saltar unidades libres.
-    for a in
-      select x.id
-        from public.assets x
-       where x.product_id = r.product_id and x.status = 'disponible'
-         and not exists (select 1 from public.asset_reservations ar
-                          where ar.asset_id = x.id and ar.active and ar.during && v_during)
-       order by x.id
-    loop
-      exit when v_falta = 0;
-      begin
-        insert into public.asset_reservations (request_id, asset_id, during)
-        values (v_req_id, a.id, v_during);
-        v_falta := v_falta - 1;
-      exception when exclusion_violation then
-        null;  -- la tomó otra solicitud: siguiente candidata
-      end;
-    end loop;
-
-    -- 2) Lotes por cantidad: bloqueo de fila del lote y suma de lo ya reservado.
-    if v_falta > 0 then
-      for s in
-        select si.id, si.quantity
-          from public.stock_items si
-         where si.product_id = r.product_id
-         order by si.id
-           for update
-      loop
-        exit when v_falta = 0;
-        select coalesce(sum(sr.quantity), 0)::integer into v_usado
-          from public.stock_reservations sr
-         where sr.stock_item_id = s.id and sr.active and sr.during && v_during;
-        v_toma := least(v_falta, s.quantity - v_usado);
-        if v_toma > 0 then
-          insert into public.stock_reservations (request_id, stock_item_id, quantity, during)
-          values (v_req_id, s.id, v_toma, v_during);
-          v_falta := v_falta - v_toma;
-        end if;
-      end loop;
-    end if;
-
-    if v_falta > 0 then
-      -- Deshace TODO lo anterior de esta llamada (todo o nada).
-      raise exception 'Ese equipo ya no está disponible en esas fechas. Equipo: %.', r.name
-        using errcode = 'P0001', detail = format('product_id=%s', r.product_id);
-    end if;
-  end loop;
+  -- Asigna unidades concretas (todo o nada; ver private.asignar_unidades).
+  perform private.asignar_unidades(v_req_id, v_during);
 
   delete from public.carts c where c.id = v_cart.id;
 
@@ -857,7 +878,8 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------
--- 8. RPC del administrador (solicitud completa: todo o nada; sin edición)
+-- 8. RPC del administrador (solicitud completa: todo o nada). La edición de
+--    fechas e ítems (CA-9.x) está en 06_editar_solicitud.sql.
 -- ---------------------------------------------------------------------
 
 -- Aprueba una solicitud pendiente con inicio futuro (CA-4.2, CA-4.5, CA-4.7).
@@ -1219,6 +1241,7 @@ revoke all on function
   private.unidades_producto(bigint),
   private.libres_producto(bigint, tstzrange),
   private.vencer_pendientes(),
+  private.asignar_unidades(bigint, tstzrange),
   private.carrito_vigente(uuid),
   private.carrito_json(bigint),
   private.proteger_reservas()
