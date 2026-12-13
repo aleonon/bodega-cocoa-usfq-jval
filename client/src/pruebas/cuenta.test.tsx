@@ -312,9 +312,10 @@ describe('guardas de ruta (comodidad; la seguridad la impone la base)', () => {
     expect(screen.queryByRole('tab')).toBeNull(); // no ve las pestañas de administración
   });
 
-  it('/admin sin sesión también redirige a /', async () => {
+  it('/admin sin sesión pide entrar y guarda la vuelta (CA-12.5)', async () => {
     const router = abrir('/admin');
-    await waitFor(() => expect(router.state.location.pathname).toBe('/'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/entrar'));
+    expect(router.state.location.search).toBe(`?volver=${encodeURIComponent('/admin')}`);
   });
 
   it('/mi-cuenta con sesión muestra los datos y el estado', async () => {

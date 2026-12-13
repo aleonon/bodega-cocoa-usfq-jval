@@ -34,7 +34,9 @@ export const rutas: RouteObject[] = [
         path: '/admin',
         lazy: async () => {
           const { PaginaAdmin } = await import('./paginas/admin/PaginaAdmin');
-          return { Component: () => <SoloAdmin><PaginaAdmin /></SoloAdmin> };
+          // Sin sesión, a /entrar?volver=/admin?pestana=… (enlaces de los correos, CA-12.5);
+          // con sesión, SoloAdmin decide si es del personal.
+          return { Component: () => <RequiereSesion><SoloAdmin><PaginaAdmin /></SoloAdmin></RequiereSesion> };
         },
       },
       { path: '/entrar', lazy: async () => ({ Component: (await import('./paginas/Entrar')).Entrar }) },

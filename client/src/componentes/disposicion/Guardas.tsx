@@ -21,6 +21,8 @@ export function RequiereSesion({ children }: { children: ReactNode }) {
 
 /**
  * Solo administradores habilitados (según su perfil en la base). El resto va a / con aviso.
+ * Va dentro de RequiereSesion (rutas.tsx): sin sesión, la persona pasa antes por
+ * /entrar?volver=… y vuelve a la misma pestaña (CA-12.5).
  * Si no se pudo leer el perfil (red), NO se afirma que la persona no sea del personal:
  * se muestra el error con «Reintentar».
  */
