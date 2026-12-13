@@ -1,0 +1,71 @@
+# Pendientes — lo que no entró y lo que quedó diferido
+
+> Actualizado el 13 de diciembre de 2026, después de la [auditoría final](AUDITORIA-avance-3.md). Cada línea dice **qué** falta y **por qué** importa.
+> **Prioridad:** *alta* = puede fallar en la demostración, dejar a alguien sin equipo o romper una regla de seguridad; *media* = mal resultado posible en uso real; *baja* = pulido o decisión del cliente sin urgencia.
+> Las marcas «(sin reproducir hoy)» son hallazgos de revisiones anteriores que no volví a comprobar el 13 de diciembre: siguen anotados para no perderlos.
+
+## Alta
+
+| # | Pendiente | Por qué |
+|---|---|---|
+| A1 | **Épica 11 (kits del administrador) no entró**: CA-11.1 a CA-11.4 sin código (no hay `07c` ni pantalla «Nuevo kit») | El cliente lo pidió en la segunda entrevista. Hoy solo existen los 5 kits del profesor y nadie puede crearlos ni cambiarlos desde la aplicación |
+| A2 | **Fallos señalados en el trabajo de kits**, que no está en este repositorio (sin reproducir hoy): editar un kit pierde `asset_id` y `source` de sus renglones; «archivar» no pide confirmación; la concurrencia al archivar no se probó | Cuando la épica 11 llegue a `main`, hay que corregirlo antes: perder `asset_id` cambia qué unidad lleva el kit, y archivar sin confirmar deja un kit fuera del catálogo con un solo clic |
+| A3 | **P16 — préstamo vencido sin devolver:** la solicitud sigue `en_prestamo`, pero sus reservas terminan en `end_at` y las unidades figuran libres | Otra persona puede reservar y recibir la aprobación de un equipo que sigue fuera de la bodega |
+| A4 | **Tope de solicitudes pendientes por persona:** no existe | Una cuenta habilitada puede enviar muchas solicitudes y retener inventario hasta que se rechacen o venzan |
+| A5 | **RC2-01, RC2-03, RC2-04 y RC2-05 sin aprobar** (solo RC2-02 está aprobada, el 13 dic) | Sin RC2-01, la edición contradice CA-4.4 (por eso está en «no cumple»). RC2-05 es una excepción de seguridad: debe aprobarse a sabiendas |
+| A6 | **Pasos en el sitio real R1 a R11 sin hacer** (ver la auditoría), sobre todo **CA-3.6**: `scripts/probar-concurrencia.mjs` nunca se ejecutó | Sin ellos, 13 criterios quedan sin cerrar. CA-3.6 es la garantía contra la doble reserva bajo envíos simultáneos |
+| A7 | **No consta en el repositorio la URL pública de Render** ni que el 06c, su token y los secretos de GitHub estén cargados en el proyecto real | La demostración depende de todo eso, y no lo pude comprobar sin entrar al proyecto |
+
+## Media
+
+| # | Pendiente | Por qué |
+|---|---|---|
+| M1 | **Lotes por pico simultáneo** en `submit_request` y en la disponibilidad por producto (`get_availability` / libres del producto): hoy suman todas las reservas que tocan la ventana | Puede decir «No disponible» o rechazar un envío aunque en ningún instante falten piezas. Nunca sobrerreserva, pero niega préstamos posibles. `approve_request` sí mide el pico |
+| M2 | **Concurrencia solo razonada, no probada:** `edit_request`, `deliver_request`/`return_request` y archivar kit | PGlite usa una sola conexión y el script de concurrencia solo cubre `submit_request`. Lo esperado por diseño está en [api-reservas.md](api-reservas.md), pero nadie lo ha visto pasar |
+| M3 | **Dos administradores editando la misma solicitud a la vez:** `edit_request` recibe la lista completa, así que el segundo en guardar reemplaza lo que hizo el primero | La base las pone en fila (`for update`), pero no detecta que el segundo partió de datos viejos: se pierde un cambio sin aviso |
+| M4 | **P13 — una aprobada cuyo inicio ya pasó no se edita** («El inicio debe ser en el futuro.») | No se puede extender la devolución ni cambiar equipos de un préstamo que ya empezó. Hay que confirmarlo con el cliente |
+| M5 | **P15 — entrega antes del inicio:** se permite y las reservas no se adelantan | Entre la entrega y el inicio la unidad está fuera, pero figura libre para otra solicitud que termine antes del inicio. La interfaz no avisa |
+| M6 | **P18 — la persona puede leer `resolved_by`, `delivered_by` y `returned_by`** (UUID del administrador) en su fila de `requests` | Es un dato interno que llega al navegador (AGENTS.md). Solo es un UUID, sin nombre ni correo. Cerrarlo exige quitar el `select` directo de `requests` o mover la vista del administrador a una función |
+| M7 | **Pruebas de aislamiento sin join:** «cada persona ve solo lo suyo» se prueba tabla por tabla, no con consultas que unen tablas o piden recursos embebidos | Una política que falle solo a través de un join no la detectaría ninguna prueba |
+| M8 | **`on delete restrict` en `requests.user_id`** | Borrar una cuenta de prueba con solicitudes desde **Authentication → Users** falla. El paso 7.5 de [supabase-pasos-manuales.md](supabase-pasos-manuales.md) dice que «su perfil se borra solo»: eso no es cierto si la cuenta tiene solicitudes |
+| M9 | **Descarga del PDF en Safari** (Mac e iPhone) sin probar (R8) | Las pruebas corren en jsdom. Safari trata distinto las descargas generadas en el navegador, y la entrega es parte de la demostración |
+| M10 | **Pantallas con sesión sin medir a 390 y 1280 px ni recorrer con teclado** (`/carrito`, `/mis-solicitudes`, `/mi-cuenta`, `/admin`, `/entrar`; R6) | CA-0.2 y CA-5.3 quedan en «parcial» |
+| M11 | **Reglas de horario por confirmar con el cliente** (P03, P04): último retiro a las 17:00 o a las 17:20, feriados (`blocked_dates`), horario de devolución y duración máxima | Hoy son SUPUESTO en `app_settings`. Si el cliente dice otra cosa, cambian los mensajes y lo que se acepta |
+| M12 | **Disponibilidad para visitantes (CA-6.4):** se aplicó la alternativa SUPUESTO, que pide iniciar sesión | El cliente pidió un calendario en el catálogo; abrirlo sin sesión exige decidir qué se expone de las reservas |
+| M13 | **Faltantes y daños por unidad en el checklist (P19)** y la marca «Devolución atrasada» | El checklist es todo o nada por producto: si falta una pieza, no se puede registrar la devolución parcial |
+
+## Baja
+
+| # | Pendiente | Por qué |
+|---|---|---|
+| B1 | **P14 — la edición no revisa si la cuenta está bloqueada** | Se puede retener más inventario para alguien bloqueado. Aprobarla sí exige la cuenta habilitada |
+| B2 | **P17 — la entrega no revisa si la cuenta se bloqueó después de aprobarla** | Lo decide el administrador en el mostrador. Conviene confirmarlo con el cliente |
+| B3 | **`esCorreoUsfq` demasiado laxo** (`client/src/api/cuenta.ts`): solo revisa una «@», que no haya «+» y el dominio | Deja pasar correos que el hook rechaza (por ejemplo, con espacios). La base es la barrera real: la persona ve el error del servidor en vez del aviso inmediato |
+| B4 | **Rótulos de estado sin traducir** en algunos mensajes de la base («La solicitud está «aprobada» y no se puede aprobar.») | El cliente traduce los de aprobar, entregar y recibir, pero no todos los caminos (sin reproducir hoy uno por uno) |
+| B5 | **«Pendiente» antiguo en las vistas** (sin reproducir hoy: en el repositorio, `my_requests` y `admin_requests` dicen «Pendiente de aprobación») | Si el proyecto real tiene una versión vieja de las vistas, se corrige volviendo a pegar el 04. Revisarlo en el ensayo |
+| B6 | **El «volver» pierde el `#` del enlace** (sin reproducir hoy: `rutaSegura` conserva `url.hash`, así que la pérdida estaría en quien arma el `?volver=`) | Tras iniciar sesión, la persona vuelve a la página, pero no a la sección marcada con `#` |
+| B7 | **El calendario del catálogo usa `SelectorVentana` sin `titulo` ni `ayuda`** (`CalendarioCatalogo.tsx`) | Muestra los textos pensados para el carrito («retiro y devolución») en un buscador de disponibilidad |
+| B8 | **«Errors 1 error» intermitente de Vitest** | No apareció en la corrida del 13 dic (512 de 512). Si vuelve, conviene saber de qué prueba sale antes de la entrega final |
+| B9 | **Node local 24.19.0 frente a `engines: 22.x`** | La corrida del 13 dic fue con Node 24; Render y Actions usan la 22. Conviene repetir la corrida con Node 22 |
+| B10 | **Visibilidad de las calificaciones**: SUPUESTO, la persona no las ve | Hay que confirmarlo con el cliente (CA-8.2) |
+| B11 | **Si una sanción bloquea reservas**: SUPUESTO, no; el bloqueo es aparte | Hay que confirmarlo con el cliente (CA-8.3) |
+| B12 | **Repetición del recordatorio de 6 horas**: SUPUESTO, una sola vez | Hay que confirmarlo con el cliente (CA-12.3) |
+| B13 | **Avisos sin correo:** cuenta deshabilitada y entrega quedan `omitido` | CA-12.7 no los pide. La persona bloqueada se entera al entrar |
+| B14 | **Más de 100 avisos a la vez** pueden llegar en dos resúmenes | Es improbable con un solo administrador. Está en [notificaciones.md](notificaciones.md) |
+
+## Cerrado
+
+| Tema | Decisión |
+|---|---|
+| **Express (servidor propio, P11)** | **CERRADO.** El profesor dejó libertad y se decidió no usarlo: Supabase (Postgres, Auth y Storage) y la lógica en la base |
+| Prueba automática de contraste | Ya existe: `client/src/pruebas/estilos.test.ts` (texto ≥ 4.5:1 y foco ≥ 3:1). Pasa el 13 dic 2026 |
+
+## Fuera de alcance
+
+| Tema | Motivo |
+|---|---|
+| **Inicio de sesión con Microsoft** (P01) | Requiere autorización de TI de la USFQ. Se usa el código al correo institucional |
+| Espacios y estaciones (Laboratorio MS-204, Editoras) | Spec 01 y spec 02, no-alcance |
+| Subida de fotos por el administrador | Spec 01 y spec 02, no-alcance |
+| Cancelación por el estudiante (P08) | Spec 02, no-alcance |
+| Reportes, recordatorios de devolución (T−30) y avisos por otros canales | Spec 02, no-alcance |
