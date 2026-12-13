@@ -1,11 +1,13 @@
-// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7, CA-9.1 a CA-9.4). Sin props: la
-// página de administración solo la importa. «Aprobar» y «Rechazar» actúan sobre la solicitud
-// completa; «Editar» (RC2-01, reemplaza CA-4.4) cambia fechas e ítems de una pendiente o
-// aprobada dentro de la misma tarjeta. Toda regla la valida la base.
+// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7, CA-9.1 a CA-9.4, CA-10.1 a CA-10.4).
+// Sin props: la página de administración solo la importa. «Aprobar» y «Rechazar» actúan sobre
+// la solicitud completa; «Editar» (RC2-01, reemplaza CA-4.4) cambia fechas e ítems de una
+// pendiente o aprobada dentro de la misma tarjeta. «Entregar» y «Registrar devolución»
+// (RC2-02) abren un checklist en la tarjeta; al entregar se descarga el comprobante en PDF.
+// Toda regla la valida la base.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
-  aprobarSolicitud, editarSolicitud, ErrorSolicitudes, listarSolicitudesAdmin, rechazarSolicitud,
-  type CambiosSolicitud, type EstadoSolicitud, type SolicitudAdmin,
+  aprobarSolicitud, editarSolicitud, entregarSolicitud, ErrorSolicitudes, listarSolicitudesAdmin,
+  rechazarSolicitud, registrarDevolucion, type CambiosSolicitud, type EstadoSolicitud, type SolicitudAdmin,
 } from '../../api/solicitudes';
 import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
@@ -17,8 +19,11 @@ import { MensajeError } from '../../componentes/MensajeError/MensajeError';
 import estilos from '../../componentes/solicitudes/Solicitudes.module.css';
 import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
 import { useSesion } from '../../estado/Sesion';
-import { fechaCompleta, fechaHora } from '../../utils/fechas';
+import { armarComprobanteEntrega } from '../../utils/comprobanteEntrega';
+import { descargarPdfEntrega } from '../../utils/descargarPdfEntrega';
+import { fechaCompleta, fechaHora, fechaHoraEnvio } from '../../utils/fechas';
 import { caracteresVisibles } from '../../utils/texto';
+import { ChecklistEntrega } from './ChecklistEntrega';
 import { EditorSolicitud } from './EditorSolicitud';
 
 const MENSAJE_VENCIDA = 'Esta solicitud venció porque su fecha de inicio ya pasó.';
@@ -28,11 +33,14 @@ const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión
 const MENSAJE_EDITADA = 'Solicitud actualizada.';
 // edit_request responde esto si la solicitud cambió de estado (CA-9.4): se cierra el formulario.
 const NO_EDITABLE = 'Esta solicitud ya no se puede editar.';
+// deliver_request / return_request: el estado cambió (otra persona, otra pestaña): se cierra el checklist.
+const ESTADO_CAMBIO = /^La solicitud está «/;
+const ERROR_PDF = 'No pudimos generar el comprobante en PDF. Usa «Descargar PDF» para intentarlo de nuevo.';
 
 type Filtro = 'pendientes' | 'todas';
 type Carga = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo' };
 type Resultado = { tono: 'exito' | 'advertencia' | 'error'; id: number; texto: string };
-type Accion = 'aprobar' | 'rechazar' | 'editar';
+type Accion = 'aprobar' | 'rechazar' | 'editar' | 'entregar' | 'recibir';
 type Abierta = { id: number; accion: Accion } | null;
 type Hecho = { resultado: Resultado; estado: EstadoSolicitud; motivo?: string };
 
@@ -42,6 +50,15 @@ const esEstado = (e: string): e is EstadoInsignia => Object.hasOwn(ESTADOS, e);
 const largo = (texto: string) => [...texto].length;
 const unidades = (n: number) => `${n} ${n === 1 ? 'unidad' : 'unidades'}`;
 const esEditable = (e: EstadoSolicitud) => e === 'pendiente' || e === 'aprobada';
+/** CA-10.3: el comprobante se puede volver a generar mientras esté en préstamo o devuelta. */
+const tienePdf = (e: EstadoSolicitud) => e === 'en_prestamo' || e === 'devuelta';
+const tieneAcciones = (e: EstadoSolicitud) => esEditable(e) || tienePdf(e);
+
+/** Dibuja y descarga el comprobante. Lanza si jsPDF no carga o falla. */
+const generarPdf = (s: SolicitudAdmin) => descargarPdfEntrega(armarComprobanteEntrega({
+  id: s.id, solicitante: s.solicitante, correo: s.correo, inicio: s.inicio, fin: s.fin,
+  items: s.items, entregadaPor: s.entregadaPor ?? null, entregadaEn: s.entregadaEn ?? null,
+}));
 
 export function PestanaSolicitudes() {
   const { esAdmin, cargando } = useSesion();
@@ -58,8 +75,10 @@ function BandejaSolicitudes() {
   const [abierta, setAbierta] = useState<Abierta>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, setOcupado] = useState<number | null>(null);
+  const [generando, setGenerando] = useState<number | null>(null);
   const [errorRecarga, setErrorRecarga] = useState<string | null>(null);
   const enCurso = useRef(false); // doble clic: corta antes de que React repinte
+  const pdfEnCurso = useRef(false);
   const pedido = useRef(0);
   const zonaResultado = useRef<HTMLDivElement>(null);
 
@@ -168,6 +187,68 @@ function BandejaSolicitudes() {
     if (fallo && mensajeDe(fallo) !== NO_EDITABLE) throw fallo;
   }
 
+  /**
+   * CA-10.2 y CA-10.4: confirma la entrega o la devolución con el checklist completo. Tras
+   * entregar, genera el PDF (CA-10.3); si el PDF falla, la entrega ya quedó hecha y se avisa.
+   */
+  async function confirmarChecklist(s: SolicitudAdmin, modo: 'entregar' | 'recibir', marcados: number[]) {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    const id = s.id;
+    setOcupado(id);
+    setResultado(null);
+    try {
+      let actualizada: SolicitudAdmin;
+      if (modo === 'entregar') {
+        const r = await entregarSolicitud(id, marcados);
+        actualizada = { ...s, estado: r.estado, entregadaEn: r.entregadaEn, entregadaPor: r.entregadaPor };
+      } else {
+        const r = await registrarDevolucion(id, marcados);
+        actualizada = { ...s, estado: r.estado, recibidaEn: r.recibidaEn, recibidaPor: r.recibidaPor };
+      }
+      // Estado local inmediato: la tarjeta deja de ofrecer la acción aunque la recarga tarde o falle.
+      setLista((l) => l.map((x) => (x.id === id ? actualizada : x)));
+      setAbierta(null);
+      if (modo === 'recibir') {
+        setResultado({ tono: 'exito', id, texto: `Solicitud #${id} devuelta. Sus unidades quedan libres.` });
+      } else {
+        try {
+          await generarPdf(actualizada);
+          setResultado({ tono: 'exito', id, texto: `Solicitud #${id} entregada: está «En préstamo». Se descargó el comprobante en PDF.` });
+        } catch (e) {
+          if (import.meta.env.DEV) console.error(e);
+          setResultado({ tono: 'advertencia', id, texto: `Solicitud #${id} entregada: está «En préstamo». ${ERROR_PDF}` });
+        }
+      }
+    } catch (e) {
+      // El checklist queda abierto con lo marcado, salvo que la solicitud ya cambió de estado.
+      setResultado({ tono: 'error', id, texto: mensajeDe(e) });
+      if (ESTADO_CAMBIO.test(mensajeDe(e))) setAbierta(null);
+    }
+    try {
+      await cargar(true);
+    } finally {
+      enCurso.current = false;
+      setOcupado(null);
+    }
+  }
+
+  /** CA-10.3: vuelve a generar el comprobante (no toca la base). */
+  async function descargarPdf(s: SolicitudAdmin) {
+    if (pdfEnCurso.current) return;
+    pdfEnCurso.current = true;
+    setGenerando(s.id);
+    try {
+      await generarPdf(s);
+    } catch (e) {
+      if (import.meta.env.DEV) console.error(e);
+      setResultado({ tono: 'error', id: s.id, texto: ERROR_PDF });
+    } finally {
+      pdfEnCurso.current = false;
+      setGenerando(null);
+    }
+  }
+
   const pendientes = lista.filter((s) => s.estado === 'pendiente');
   const visibles = filtro === 'pendientes' ? pendientes : lista;
 
@@ -210,12 +291,14 @@ function BandejaSolicitudes() {
         <ul className={estilos.lista}>
           {visibles.map((s) => (
             <TarjetaAdmin key={s.id} solicitud={s} abierta={abierta?.id === s.id ? abierta.accion : null}
-              ocupada={ocupado === s.id} bloqueada={ocupado !== null}
+              ocupada={ocupado === s.id} bloqueada={ocupado !== null} generandoPdf={generando === s.id}
               onAbrir={(accion) => { setAbierta({ id: s.id, accion }); setResultado(null); }}
               onCerrar={() => setAbierta(null)}
               onAprobar={() => void aprobar(s.id)}
               onRechazar={(motivo) => void rechazar(s.id, motivo)}
-              onEditar={(cambios) => editar(s.id, cambios)} />
+              onEditar={(cambios) => editar(s.id, cambios)}
+              onChecklist={(modo, marcados) => void confirmarChecklist(s, modo, marcados)}
+              onDescargarPdf={() => void descargarPdf(s)} />
           ))}
         </ul>
       )}
@@ -230,18 +313,27 @@ type PropsTarjeta = {
   ocupada: boolean;
   /** Hay una acción en curso en cualquier tarjeta. */
   bloqueada: boolean;
+  /** Se está generando el PDF de esta tarjeta. */
+  generandoPdf: boolean;
   onAbrir: (accion: Accion) => void;
   onCerrar: () => void;
   onAprobar: () => void;
   onRechazar: (motivo: string) => void;
   onEditar: (cambios: CambiosSolicitud) => Promise<void>;
+  onChecklist: (modo: 'entregar' | 'recibir', marcados: number[]) => void;
+  onDescargarPdf: () => void;
 };
 
 /**
  * Una solicitud. Si está pendiente: «Aprobar» o «Rechazar» con confirmación. Si está
- * pendiente o aprobada: «Editar» (CA-9.1) abre el formulario en la misma tarjeta.
+ * pendiente o aprobada: «Editar» (CA-9.1) abre el formulario en la misma tarjeta. Si está
+ * aprobada: «Entregar» (CA-10.1); en préstamo: «Registrar devolución» (CA-10.4); en
+ * préstamo o devuelta: «Descargar PDF» (CA-10.3).
  */
-function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCerrar, onAprobar, onRechazar, onEditar }: PropsTarjeta) {
+function TarjetaAdmin({
+  solicitud: s, abierta, ocupada, bloqueada, generandoPdf, onAbrir, onCerrar, onAprobar, onRechazar, onEditar,
+  onChecklist, onDescargarPdf,
+}: PropsTarjeta) {
   const id = useId();
   const [motivo, setMotivo] = useState('');
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
@@ -315,8 +407,18 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
         <p className={estilos.enviada}>
           Enviada el {fechaCompleta(s.creadaEn)}{s.resueltaEn ? ` · Resuelta el ${fechaCompleta(s.resueltaEn)}` : ''}
         </p>
+        {s.entregadaEn && (
+          <p className={estilos.enviada}>
+            Entregada el {fechaHoraEnvio(s.entregadaEn)}{s.entregadaPor?.trim() ? ` por ${s.entregadaPor.trim()}` : ''}
+          </p>
+        )}
+        {s.recibidaEn && (
+          <p className={estilos.enviada}>
+            Devuelta el {fechaHoraEnvio(s.recibidaEn)}{s.recibidaPor?.trim() ? ` · recibió ${s.recibidaPor.trim()}` : ''}
+          </p>
+        )}
 
-        {esEditable(s.estado) && abierta === null && (
+        {tieneAcciones(s.estado) && abierta === null && (
           <div ref={botones} className={formulario.acciones}>
             {s.estado === 'pendiente' && (
               <>
@@ -326,10 +428,32 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
                 </Boton>
               </>
             )}
-            <Boton data-accion="editar" variante="secundario" disabled={bloqueada} onClick={() => onAbrir('editar')}>
-              Editar
-            </Boton>
+            {s.estado === 'aprobada' && (
+              <Boton data-accion="entregar" disabled={bloqueada} onClick={() => onAbrir('entregar')}>Entregar</Boton>
+            )}
+            {esEditable(s.estado) && (
+              <Boton data-accion="editar" variante="secundario" disabled={bloqueada} onClick={() => onAbrir('editar')}>
+                Editar
+              </Boton>
+            )}
+            {s.estado === 'en_prestamo' && (
+              <Boton data-accion="recibir" disabled={bloqueada} onClick={() => onAbrir('recibir')}>
+                Registrar devolución
+              </Boton>
+            )}
+            {tienePdf(s.estado) && (
+              <Boton data-accion="pdf" variante="secundario" cargando={generandoPdf} textoCargando="Generando PDF…"
+                onClick={onDescargarPdf}>
+                Descargar PDF
+              </Boton>
+            )}
           </div>
+        )}
+
+        {((s.estado === 'aprobada' && abierta === 'entregar') || (s.estado === 'en_prestamo' && abierta === 'recibir')) && (
+          <ChecklistEntrega solicitud={s} modo={abierta} ocupada={ocupada} bloqueada={bloqueada}
+            onConfirmar={(marcados) => onChecklist(abierta, marcados)}
+            onCancelar={() => { volverA.current = abierta; onCerrar(); }} />
         )}
 
         {esEditable(s.estado) && abierta === 'editar' && (

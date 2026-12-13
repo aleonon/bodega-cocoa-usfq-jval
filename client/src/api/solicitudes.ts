@@ -83,12 +83,18 @@ export type SolicitudAdmin = Solicitud & {
   solicitante: string | null;
   correo: string;
   resueltaEn: string | null;
+  /** Entrega (CA-10.2): cuándo y el nombre de quien entregó. Sin entrega, null o ausente. */
+  entregadaEn?: string | null;
+  entregadaPor?: string | null;
+  /** Devolución (CA-10.4): cuándo y el nombre de quien la recibió. */
+  recibidaEn?: string | null;
+  recibidaPor?: string | null;
 };
 
 export type ResultadoAprobacion = { tipo: 'aprobada' } | { tipo: 'vencida' };
 
 const COLUMNAS_ADMIN =
-  'id, status, requester_name, requester_email, start_at, end_at, purpose, rejection_reason, created_at, resolved_at, items';
+  'id, status, requester_name, requester_email, start_at, end_at, purpose, rejection_reason, created_at, resolved_at, items, delivered_by_name, delivered_at, returned_by_name, returned_at';
 const MENSAJE_ADMIN = 'No pudimos cargar las solicitudes. Revisa tu conexión e inténtalo de nuevo.';
 const MENSAJE_ACCION = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
 const MENSAJE_SESION = 'Necesitas iniciar sesión.';
@@ -102,7 +108,11 @@ const MOTIVO_LARGO = `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`;
 // (P0001: un equipo no cabe en la ventana; trae `details` = «product_id=N»).
 const CODIGOS_PROPIOS = new Set(['22023', 'P0001', 'P0002', '42501']);
 
-type FilaAdmin = Fila & { requester_name: string | null; requester_email: string; resolved_at: string | null };
+type FilaAdmin = Fila & {
+  requester_name: string | null; requester_email: string; resolved_at: string | null;
+  delivered_by_name: string | null; delivered_at: string | null;
+  returned_by_name: string | null; returned_at: string | null;
+};
 type ErrorBase = { message?: string; code?: string; details?: string | null };
 
 function traducir(error: ErrorBase): ErrorSolicitudes {
@@ -163,6 +173,10 @@ export async function listarSolicitudesAdmin(): Promise<SolicitudAdmin[]> {
     solicitante: f.requester_name,
     correo: f.requester_email,
     items: (f.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
+    entregadaEn: f.delivered_at,
+    entregadaPor: f.delivered_by_name,
+    recibidaEn: f.returned_at,
+    recibidaPor: f.returned_by_name,
   }));
 }
 
@@ -243,4 +257,43 @@ export async function editarSolicitud(id: number, cambios: CambiosSolicitud): Pr
     fin: r.end_at,
     items: (r.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
   };
+}
+
+// ---------------------------------------------------------------------
+// Entrega y devolución (CA-10.1 a CA-10.5, RC2-02). deliver_request y return_request
+// validan el rol, el estado y que el checklist esté completo, en la base.
+// ---------------------------------------------------------------------
+
+export type ResultadoEntrega = { estado: 'en_prestamo'; entregadaEn: string; entregadaPor: string | null };
+export type ResultadoDevolucion = { estado: 'devuelta'; recibidaEn: string; recibidaPor: string | null };
+
+type RespuestaEntrega = { ok: boolean; status: string; delivered_at: string; delivered_by_name: string | null };
+type RespuestaDevolucion = { ok: boolean; status: string; returned_at: string; returned_by_name: string | null };
+
+/** Productos marcados sin repetir; la base exige que sean exactamente los de la solicitud. */
+function marcadosValidos(marcados: number[], que: string): number[] {
+  const unicos = [...new Set(marcados)];
+  if (unicos.length === 0) throw new ErrorSolicitudes(`Marca todos los equipos antes de confirmar ${que}.`);
+  return unicos;
+}
+
+/**
+ * Entrega la solicitud aprobada (CA-10.2): pasa a «En préstamo». `marcados` son los
+ * productos del checklist; si falta uno, la base responde con un error en español.
+ */
+export async function entregarSolicitud(id: number, marcados: number[]): Promise<ResultadoEntrega> {
+  const r = await llamar<RespuestaEntrega | null>('deliver_request', {
+    p_id: id, p_checked_product_ids: marcadosValidos(marcados, 'la entrega'),
+  });
+  if (!r?.ok) throw new ErrorSolicitudes(MENSAJE_ACCION);
+  return { estado: 'en_prestamo', entregadaEn: r.delivered_at, entregadaPor: r.delivered_by_name };
+}
+
+/** Recibe la devolución de una solicitud en préstamo (CA-10.4): pasa a «Devuelta» y libera sus unidades. */
+export async function registrarDevolucion(id: number, marcados: number[]): Promise<ResultadoDevolucion> {
+  const r = await llamar<RespuestaDevolucion | null>('return_request', {
+    p_id: id, p_checked_product_ids: marcadosValidos(marcados, 'la devolución'),
+  });
+  if (!r?.ok) throw new ErrorSolicitudes(MENSAJE_ACCION);
+  return { estado: 'devuelta', recibidaEn: r.returned_at, recibidaPor: r.returned_by_name };
 }

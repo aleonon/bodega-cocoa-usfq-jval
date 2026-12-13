@@ -280,8 +280,8 @@ describe('hallazgos de la revisión: recarga, errores del rechazo y foco', () =>
     expect(await screen.findByText('Solicitud #42 aprobada.')).toBeInTheDocument();
     const aprobada = await tarjeta(42);
     expect(within(aprobada).getByText('Aprobada')).toBeInTheDocument();
-    // Una aprobada solo ofrece «Editar» (CA-9.1), bloqueado hasta que llegue la lista.
-    expect(within(aprobada).getAllByRole('button').map((b) => b.textContent)).toEqual(['Editar']);
+    // Una aprobada ofrece «Entregar» (CA-10.1) y «Editar» (CA-9.1), bloqueados hasta que llegue la lista.
+    expect(within(aprobada).getAllByRole('button').map((b) => b.textContent)).toEqual(['Entregar', 'Editar']);
     expect(within(aprobada).getByRole('button', { name: 'Editar' })).toBeDisabled();
     // Mientras llega la lista, las demás tarjetas siguen bloqueadas.
     expect(within(await tarjeta(43)).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
@@ -484,7 +484,7 @@ describe('CA-9.1 · editar en la misma tarjeta', () => {
     montar();
     await usuario.click(await screen.findByRole('button', { name: /^Todas/ }));
     const t = await tarjeta(42);
-    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Editar']);
+    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Entregar', 'Editar']); // CA-10.1: una aprobada se entrega
     const { form } = await abrirEditor(usuario);
     await usuario.click(within(form).getByRole('button', { name: 'Quitar una unidad de Tascam DR-40' }));
     await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));

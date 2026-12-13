@@ -1,0 +1,31 @@
+/* Checklist de entrega y devolución (CA-10.1, CA-10.4; DESIGN.md §6 «Checklist de entrega»). */
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+
+/* Toda la fila es la etiqueta: el objetivo táctil mide al menos 44 px de alto. */
+.fila {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-white);
+  cursor: pointer;
+}
+.fila:has(.casilla:checked) { border-color: var(--color-success); background: var(--color-success-bg); }
+.fila:has(.casilla:disabled) { cursor: not-allowed; }
+
+.casilla {
+  flex: none;
+  width: var(--space-5);
+  height: var(--space-5);
+  margin: 0;
+  accent-color: var(--color-coal);
+  cursor: inherit;
+}
+.casilla:focus-visible { outline: var(--border-width-strong) solid var(--focus-ring); outline-offset: var(--space-1); }
+
+.nombre { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
+.cantidad { color: var(--color-muted); white-space: nowrap; }
+.resumen { font-weight: var(--weight-semibold); }
