@@ -533,21 +533,8 @@ test('CA-4.3: rechazar con motivo libera las unidades y otro estudiante puede re
     'La solicitud está «aprobada» y no se puede rechazar.');
 });
 
-// ------------------------------------------------------------ CA-4.4
-test('CA-4.4: no existe forma de editar ítems ni fechas de una solicitud', opciones, async () => {
-  const r = await db.query(`select p.proname from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'public' and has_function_privilege('authenticated', p.oid, 'execute')
-    order by 1`);
-  const funciones = r.rows.map((x) => x.proname).filter((x) => /request|cart|availab/.test(x));
-  assert.deepEqual(funciones, ['add_to_cart', 'approve_request', 'expire_requests', 'get_availability',
-    'get_cart', 'reject_request', 'remove_from_cart', 'set_cart_window', 'submit_request']);
-  for (const tb of ['requests', 'request_items', 'asset_reservations', 'stock_reservations']) {
-    for (const priv of ['INSERT', 'UPDATE', 'DELETE']) {
-      const p = await db.query('select has_table_privilege($1, $2, $3) ok', ['authenticated', `public.${tb}`, priv]);
-      assert.equal(p.rows[0].ok, false, `${priv} en ${tb}`);
-    }
-  }
-});
+// CA-4.4 («no existe forma de editar») quedó reemplazado por CA-9.1 a CA-9.5
+// (spec 02, RC2-01): sus pruebas están en 06_editar_solicitud.test.mjs.
 
 // ------------------------------------------------------------ CA-4.5 y vencimiento perezoso
 const W7 = [t(7, '10:00'), t(7, '12:00')];
