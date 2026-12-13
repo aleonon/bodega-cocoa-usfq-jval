@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // =====================================================================
 //  enviar-correos.mjs · Bodega COCOA 2.0 · CA-12.1 a CA-12.4, CA-12.6, CA-12.7 (spec 02, RC2-03)
-//  (CA-12.5 depende del cliente y está pendiente: ver docs/notificaciones.md)
+//  (CA-12.5 lo cumple el cliente: /admin sin sesión pide entrar y vuelve a la pestaña, client/src/rutas.tsx)
 //  Envía por SMTP los avisos de `email_outbox` que ya pueden salir.
 //  Lo ejecuta .github/workflows/enviar-correos.yml cada pocos minutos.
 //

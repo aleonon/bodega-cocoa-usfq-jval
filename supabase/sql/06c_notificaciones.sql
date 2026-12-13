@@ -1,7 +1,7 @@
 -- =====================================================================
 --  06c_notificaciones.sql · Bodega COCOA 2.0 · CA-12.1 a CA-12.4, CA-12.6 y CA-12.7
---  (spec 02, RC2-03). CA-12.5 (el enlace pide sesión y vuelve a la pestaña) depende
---  del cliente y está PENDIENTE: ver docs/notificaciones.md.
+--  (spec 02, RC2-03). CA-12.5 (el enlace pide sesión y vuelve a la pestaña) lo
+--  cumple el cliente, en client/src/rutas.tsx; ver docs/notificaciones.md.
 --  Correos reales a partir de la cola `email_outbox`.
 --  Se ejecuta DESPUÉS de 04_reservas.sql (y de 06 y 06b si los usas), en
 --  Supabase > SQL Editor. Luego se pega la copia local 06c_token.local.sql.
