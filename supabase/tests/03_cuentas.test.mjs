@@ -303,17 +303,18 @@ test('cambiar el correo en auth.users a otro dominio falla; a otro correo USFQ s
   assert.equal(await contar(`select count(*)::int n from public.audit_log where action = 'email_changed' and target_id = $1`, [idEst]), 1);
 });
 
-test('toma previa: un correo de admin_emails registrado CON contraseña no se promueve', async () => {
+// Cambió con la contraseña temporal de Supabase Auth: antes la cuenta con
+// contraseña quedaba pendiente; ahora se promueve al confirmar el código y su
+// contraseña queda anulada, así que quien la registró antes pierde el acceso.
+test('toma previa: un correo de admin_emails registrado CON contraseña se promueve al confirmar y la contraseña queda anulada', async () => {
   await db.query(`insert into public.admin_emails (email) values ('zz-prueba-robo@usfq.edu.ec')`);
   const id = await como(db, 'supabase_auth_admin', null, async () =>
     (await db.query(`insert into auth.users (email, encrypted_password) values ('zz-prueba-robo@usfq.edu.ec', 'hash-del-atacante') returning id`)).rows[0].id);
   await confirmar(id);
   const p = await perfil(id);
-  assert.equal(p.user_type, 'docente_personal');
-  assert.equal(p.status, 'pendiente');
-  // 03b tampoco lo promueve.
-  await db.exec(leer('supabase/sql/03b_admins.ejemplo.sql'));
-  assert.equal((await perfil(id)).status, 'pendiente');
+  assert.equal(p.user_type, 'administrador');
+  assert.equal(p.status, 'habilitado');
+  assert.equal((await db.query('select encrypted_password from auth.users where id = $1', [id])).rows[0].encrypted_password, '');
 });
 
 test('el cliente no puede ejecutar ninguna función de private salvo is_admin e is_enabled', async () => {

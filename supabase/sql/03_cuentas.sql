@@ -9,7 +9,8 @@
 --   1. Esquema `private` (NO se expone a la Data API) con las funciones auxiliares.
 --   2. Tablas: allowed_email_domains, admin_emails, profiles, audit_log, email_outbox.
 --   3. Hook «Before User Created»: public.hook_restrict_signup_by_email_domain.
---   4. Triggers sobre auth.users: crear el perfil y pasar a «pendiente» al confirmar.
+--   4. Triggers sobre auth.users: crear el perfil y, al confirmar el código, pasar a
+--      «pendiente» (o promover / habilitar y anular la contraseña temporal).
 --   5. RLS, GRANT explícitos y el trigger que protege status y user_type.
 --   6. RPC del administrador: approve_account, reject_account, disable_account, enable_account.
 --
@@ -191,10 +192,20 @@ $$;
 -- 5. Triggers sobre auth.users
 -- ---------------------------------------------------------------------
 
--- Al confirmar el correo: admin_emails → administrador habilitado;
--- cualquier otro → pendiente y aviso a los administradores.
-create or replace function private.aplicar_confirmacion(p_id uuid)
-returns void
+-- Al confirmar el correo: admin_emails → administrador habilitado; preautorizado
+-- (07) → habilitado; cualquier otro → pendiente y aviso a los administradores.
+--
+-- Regla anti «toma previa» (seguridad, sin id propio en la spec): Supabase Auth le pone una contraseña temporal
+-- aleatoria a toda cuenta nueva creada con código, así que «no tener contraseña» no
+-- sirve para reconocerlas. La promoción y la preautorización se aplican SOLO cuando
+-- la persona confirma su correo (p_por_codigo = true): el trigger BEFORE de abajo
+-- anula la contraseña en esa misma operación, para que nadie que haya registrado
+-- antes el correo con una contraseña suya conserve el acceso. Una cuenta creada ya
+-- confirmada CON contraseña (p. ej. desde el panel) entra con p_por_codigo = false y
+-- sigue la aprobación manual. Devuelve true si promovió o habilitó la cuenta.
+drop function if exists private.aplicar_confirmacion(uuid);  -- firma anterior
+create or replace function private.aplicar_confirmacion(p_id uuid, p_por_codigo boolean)
+returns boolean
 language plpgsql
 security definer
 set search_path = ''
@@ -202,28 +213,24 @@ as $$
 declare
   v_correo        text;
   v_estado        text;
-  v_sin_clave     boolean;
+  v_es_admin      boolean;
   v_nombre_pre    text;
   v_preautorizada integer := 0;
 begin
   select p.email, p.status into v_correo, v_estado
     from public.profiles p where p.id = p_id for update;
   if not found or v_estado <> 'sin_verificar' then
-    return;  -- ya se procesó: no repetir
+    return false;  -- ya se procesó: no repetir
   end if;
 
-  v_sin_clave := exists (select 1 from auth.users u
-                          where u.id = p_id and coalesce(u.encrypted_password, '') = '');
+  v_es_admin := exists (select 1 from public.admin_emails a where a.email = v_correo);
 
   -- Preautorización (07_cuentas_admin.sql, CA-8.1): si el administrador creó la cuenta
   -- para este correo y sigue vigente (ni usada ni revocada), la cuenta nace habilitada
-  -- con el nombre dado. Misma regla anti «toma previa» que la del administrador: solo
-  -- cuentas SIN contraseña. La tabla es del 07: con to_regclass y EXECUTE, si el 07 no
-  -- está aplicado este script se comporta exactamente como antes. Un correo de
-  -- admin_emails nunca entra aquí (lo excluye el NOT EXISTS): sigue por la promoción a
-  -- administrador de abajo, que no cambia.
-  if v_sin_clave
-     and not exists (select 1 from public.admin_emails a where a.email = v_correo)
+  -- con el nombre dado. La tabla es del 07: con to_regclass y EXECUTE, si el 07 no
+  -- está aplicado este script funciona igual. Un correo de admin_emails nunca entra
+  -- aquí: sigue por la promoción a administrador de abajo.
+  if p_por_codigo and not v_es_admin
      and to_regclass('public.preauthorized_emails') is not null then
     execute 'update public.preauthorized_emails
                 set used_at = now()
@@ -241,32 +248,28 @@ begin
     insert into public.audit_log (actor_id, action, target_table, target_id, details)
     values (null, 'preauthorized_first_login', 'profiles', p_id::text,
             jsonb_build_object('desde', 'sin_verificar', 'hacia', 'habilitado', 'email', v_correo));
-    return;
+    return true;
   end if;
 
-  -- Solo se promueve si la cuenta NO tiene contraseña (se creó con código al correo).
-  -- Evita la «toma previa»: alguien registra antes el correo del administrador con
-  -- una contraseña suya y espera a que el administrador real confirme el buzón.
-  if exists (select 1 from public.admin_emails a where a.email = v_correo)
-     and exists (select 1 from auth.users u
-                  where u.id = p_id and coalesce(u.encrypted_password, '') = '') then
+  if v_es_admin and p_por_codigo then
     update public.profiles
        set user_type = 'administrador', status = 'habilitado', reviewed_at = now()
      where id = p_id;
     insert into public.audit_log (actor_id, action, target_table, target_id, details)
     values (null, 'admin_bootstrap', 'profiles', p_id::text,
             jsonb_build_object('motivo', 'correo en admin_emails'));
-  else
-    update public.profiles set status = 'pendiente' where id = p_id;
-    insert into public.audit_log (actor_id, action, target_table, target_id, details)
-    values (null, 'account_verified', 'profiles', p_id::text,
-            jsonb_build_object('desde', 'sin_verificar', 'hacia', 'pendiente',
-              'admin_con_contrasena',
-              exists (select 1 from public.admin_emails a where a.email = v_correo)));
-    insert into public.email_outbox (kind, to_role, payload)
-    values ('account_pending', 'administradores',
-            jsonb_build_object('profile_id', p_id, 'email', v_correo));
+    return true;
   end if;
+
+  update public.profiles set status = 'pendiente' where id = p_id;
+  insert into public.audit_log (actor_id, action, target_table, target_id, details)
+  values (null, 'account_verified', 'profiles', p_id::text,
+          jsonb_build_object('desde', 'sin_verificar', 'hacia', 'pendiente',
+            'admin_no_promovido', v_es_admin));
+  insert into public.email_outbox (kind, to_role, payload)
+  values ('account_pending', 'administradores',
+          jsonb_build_object('profile_id', p_id, 'email', v_correo));
+  return false;
 end;
 $$;
 
@@ -296,15 +299,20 @@ begin
   )
   on conflict (id) do nothing;
 
-  -- Usuarios creados ya confirmados (p. ej. cuentas de demostración del panel).
+  -- Usuarios creados ya confirmados (p. ej. desde el panel). Nadie confirmó un código:
+  -- solo cuentan como «por código» si se crearon SIN contraseña (nadie la conoce). Con
+  -- contraseña, la cuenta sigue la aprobación manual.
   if new.email_confirmed_at is not null then
-    perform private.aplicar_confirmacion(new.id);
+    perform private.aplicar_confirmacion(new.id, coalesce(new.encrypted_password, '') = '');
   end if;
   return new;
 end;
 $$;
 
--- Tras confirmar el correo (email_confirmed_at pasa de nulo a no nulo).
+-- Al confirmar el correo con el código (email_confirmed_at pasa de nulo a no nulo).
+-- Es BEFORE UPDATE: si la cuenta se promueve o se habilita, la contraseña se anula en
+-- la MISMA fila y la MISMA operación de Supabase Auth (sin un segundo UPDATE sobre
+-- auth.users, así que no hay recursión ni un instante con la contraseña vieja).
 create or replace function private.al_confirmar_correo()
 returns trigger
 language plpgsql
@@ -312,7 +320,13 @@ security definer
 set search_path = ''
 as $$
 begin
-  perform private.aplicar_confirmacion(new.id);
+  if private.aplicar_confirmacion(new.id, true) then
+    if coalesce(new.encrypted_password, '') <> '' then
+      new.encrypted_password := '';
+      insert into public.audit_log (actor_id, action, target_table, target_id, details)
+      values (null, 'password_cleared_on_confirm', 'auth.users', new.id::text, '{}'::jsonb);
+    end if;
+  end if;
   return new;
 end;
 $$;
@@ -354,8 +368,10 @@ create or replace trigger cocoa_al_crear_usuario
   after insert on auth.users
   for each row execute function private.crear_perfil();
 
+-- Antes era AFTER. CREATE OR REPLACE lo cambia a BEFORE sin DROP TRIGGER (que exigiría
+-- ser dueño de auth.users; CREATE OR REPLACE solo pide el privilegio TRIGGER).
 create or replace trigger cocoa_al_confirmar_correo
-  after update of email_confirmed_at on auth.users
+  before update of email_confirmed_at on auth.users
   for each row
   when (old.email_confirmed_at is null and new.email_confirmed_at is not null)
   execute function private.al_confirmar_correo();
@@ -640,7 +656,7 @@ grant execute on function private.is_admin(), private.is_enabled() to authentica
 
 revoke all on function
   private.tipo_por_correo(text),
-  private.aplicar_confirmacion(uuid),
+  private.aplicar_confirmacion(uuid, boolean),
   private.crear_perfil(),
   private.al_confirmar_correo(),
   private.al_cambiar_correo(),

@@ -123,12 +123,15 @@ test('tras revocar, se puede volver a crear (reactiva la misma fila)', async () 
   assert.equal(p.revoked_at, null);
 });
 
-test('toma previa: un correo preautorizado registrado CON contraseña no nace habilitado', async () => {
+// Cambió con la contraseña temporal de Supabase Auth: antes quedaba
+// pendiente; ahora nace habilitada al confirmar el código y la contraseña se anula.
+test('toma previa: un correo preautorizado registrado CON contraseña nace habilitado al confirmar y pierde la contraseña', async () => {
   await crear('zz-robo@estud.usfq.edu.ec', 'Víctima');
   const id = await crearUsuario('zz-robo@estud.usfq.edu.ec', { contrasena: 'hash-del-atacante' });
   await confirmar(id);
-  assert.equal((await perfil(id)).status, 'pendiente');
-  assert.equal((await pre('zz-robo@estud.usfq.edu.ec')).used_at, null); // sigue esperando al dueño real
+  assert.equal((await perfil(id)).status, 'habilitado');
+  assert.ok((await pre('zz-robo@estud.usfq.edu.ec')).used_at);
+  assert.equal((await db.query('select encrypted_password from auth.users where id = $1', [id])).rows[0].encrypted_password, '');
 });
 
 test('no hay promoción a administrador por esta vía', async () => {

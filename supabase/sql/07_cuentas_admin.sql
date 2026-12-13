@@ -5,7 +5,15 @@
 --  «Crear cuenta» desde el panel SIN service_role (decisión RC2-04): el administrador
 --  PREAUTORIZA un correo USFQ. Cuando esa persona entra por primera vez con su código,
 --  el trigger de confirmación de 03 (private.aplicar_confirmacion) ve la
---  preautorización vigente y la cuenta nace `habilitado`, con el nombre dado.
+--  preautorización vigente y la cuenta nace `habilitado`, con el nombre dado. En esa
+--  misma operación se anula la contraseña temporal que Supabase Auth le pone a la
+--  cuenta (regla anti «toma previa»). Una cuenta creada ya confirmada CON
+--  contraseña (p. ej. desde el panel) no se habilita por esta vía.
+--  admin_crear_cuenta sobre una cuenta que ya está `pendiente` la habilita como
+--  approve_account y no toca auth.users. Riesgo aceptado (12 dic 2026): si alguien
+--  registró antes ese correo con una contraseña suya, esa contraseña la borra Supabase
+--  Auth cuando el dueño pide su código (ClearUnconfirmedPassword, no comprobado en el
+--  servicio alojado); si no la borrara, sobreviviría a esta habilitación.
 --
 --  Contenido:
 --   1. Tabla public.preauthorized_emails (solo la lee un administrador).
