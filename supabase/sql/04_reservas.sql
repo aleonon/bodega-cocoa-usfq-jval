@@ -1106,10 +1106,10 @@ select r.id,
        -- Entrega y devolución (06b). AL FINAL: `create or replace view` solo
        -- permite agregar columnas después de las que ya había.
        r.delivered_by,
-       pe.full_name as delivered_by_name,
+       coalesce(nullif(btrim(pe.full_name), ''), pe.email) as delivered_by_name,
        r.delivered_at,
        r.returned_by,
-       pd.full_name as returned_by_name,
+       coalesce(nullif(btrim(pd.full_name), ''), pd.email) as returned_by_name,
        r.returned_at
   from public.requests r
   join public.profiles pr on pr.id = r.user_id
@@ -1143,8 +1143,11 @@ select r.id,
            from public.request_items ri
            join public.products p on p.id = ri.product_id
           where ri.request_id = r.id), '[]'::jsonb) as items,
-       -- Cuándo se entregó y se recibió (06b), al final. Quién lo hizo NO se
-       -- expone a la persona (tampoco resolved_by): es dato de otra cuenta.
+       -- Cuándo se entregó y se recibió (06b), al final. Esta vista NO expone
+       -- quién lo hizo (tampoco resolved_by). OJO: la tabla requests sí deja leer
+       -- a la persona sus propias filas completas, con delivered_by, returned_by y
+       -- resolved_by (UUID del administrador, sin nombre ni correo). Quitarlas por
+       -- columna rompería admin_requests (security_invoker); queda diferido.
        r.delivered_at,
        r.returned_at
   from public.requests r

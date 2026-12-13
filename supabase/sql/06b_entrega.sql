@@ -14,12 +14,17 @@
 --   4. Permisos.
 --
 --  Reglas:
---   - El checklist llega como la lista de product_id marcados. Debe coincidir
---     EXACTAMENTE con los productos de la solicitud (ni falta ni sobra uno).
+--   - El checklist llega como la lista de equipos marcados con su cantidad,
+--     [{"product_id": 10, "quantity": 2}, …]. Debe coincidir EXACTAMENTE con
+--     los ítems de la solicitud: si falta uno, «marca todos»; si sobra uno o
+--     una cantidad no coincide (alguien editó la solicitud mientras se
+--     revisaba), «no coincide, recarga». Así nadie confirma una lista vieja.
 --   - La entrega NO exige que el inicio sea futuro: lo normal es entregar el
---     día del retiro, con la ventana ya empezada. Tampoco cambia las reservas:
---     si se entrega ANTES del inicio, la unidad sale antes de que su reserva
---     empiece (ver P15 en docs/preguntas-abiertas.md).
+--     día del retiro, con la ventana ya empezada. Pero SÍ exige que la ventana
+--     no haya terminado: después del fin, sus reservas ya no protegen las
+--     unidades y otra solicitud puede tenerlas (hay que editar las fechas).
+--     Tampoco cambia las reservas: si se entrega ANTES del inicio, la unidad
+--     sale antes de que su reserva empiece (ver P15 en docs/preguntas-abiertas.md).
 --   - La devolución desactiva las reservas de la solicitud (como un rechazo):
 --     desde ese momento sus unidades quedan libres para otras solicitudes.
 --   - private.vencer_pendientes solo toca `pendiente`: una solicitud en
@@ -54,37 +59,71 @@ end $$;
 -- ---------------------------------------------------------------------
 -- Sin SECURITY DEFINER: solo la llaman deliver_request y return_request, que
 -- ya validaron el rol. p_que: 'la entrega' o 'la devolución' (para el mensaje).
-create or replace function private.exigir_checklist(p_req_id bigint, p_marcados bigint[], p_que text)
+-- Firma anterior (lista de product_id sin cantidad): se borra si existe.
+drop function if exists private.exigir_checklist(bigint, bigint[], text);
+create or replace function private.exigir_checklist(p_req_id bigint, p_marcados jsonb, p_que text)
 returns void
 language plpgsql
 stable
 set search_path = ''
 as $$
 begin
-  if p_marcados is null or cardinality(p_marcados) = 0
-     or exists (select 1 from public.request_items ri
-                 where ri.request_id = p_req_id
-                   and not (ri.product_id = any (p_marcados))) then
+  if p_marcados is null or jsonb_typeof(p_marcados) <> 'array' or jsonb_array_length(p_marcados) = 0 then
     raise exception 'Marca todos los equipos antes de confirmar %.', p_que using errcode = '22023';
   end if;
-  if cardinality(p_marcados) > 1000
-     or array_position(p_marcados, null) is not null
-     or exists (select 1 from unnest(p_marcados) as m (product_id)
-                 where not exists (select 1 from public.request_items ri
-                                    where ri.request_id = p_req_id
-                                      and ri.product_id = m.product_id)) then
+  -- Forma: objetos con product_id y quantity enteros, sin productos repetidos.
+  if jsonb_array_length(p_marcados) > 1000
+     or exists (select 1 from jsonb_array_elements(p_marcados) e
+                 where jsonb_typeof(e) <> 'object'
+                    or jsonb_typeof(e -> 'product_id') is distinct from 'number'
+                    or jsonb_typeof(e -> 'quantity') is distinct from 'number'
+                    or (e ->> 'product_id') !~ '^[0-9]{1,18}$'
+                    or (e ->> 'quantity') !~ '^[0-9]{1,9}$')
+     or (select count(distinct e ->> 'product_id') from jsonb_array_elements(p_marcados) e)
+        <> jsonb_array_length(p_marcados) then
     raise exception 'La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.'
       using errcode = '22023';
   end if;
+  -- Sobra un producto o una cantidad no coincide: la solicitud cambió.
+  if exists (select 1 from jsonb_array_elements(p_marcados) e
+              where not exists (select 1 from public.request_items ri
+                                 where ri.request_id = p_req_id
+                                   and ri.product_id = (e ->> 'product_id')::bigint
+                                   and ri.quantity = (e ->> 'quantity')::integer)) then
+    raise exception 'La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.'
+      using errcode = '22023';
+  end if;
+  -- Falta marcar un producto de la solicitud.
+  if exists (select 1 from public.request_items ri
+              where ri.request_id = p_req_id
+                and not exists (select 1 from jsonb_array_elements(p_marcados) e
+                                 where (e ->> 'product_id')::bigint = ri.product_id)) then
+    raise exception 'Marca todos los equipos antes de confirmar %.', p_que using errcode = '22023';
+  end if;
 end;
+$$;
+
+-- Nombre que se muestra del administrador: su nombre o, si no tiene, su correo.
+create or replace function private.nombre_visible(p_uid uuid)
+returns text
+language sql
+stable
+set search_path = ''
+as $$
+  select coalesce(nullif(btrim(p.full_name), ''), p.email) from public.profiles p where p.id = p_uid;
 $$;
 
 -- ---------------------------------------------------------------------
 -- 3. RPC del administrador
 -- ---------------------------------------------------------------------
 
+-- Firmas anteriores (lista de product_id sin cantidad): se borran si existen.
+drop function if exists public.deliver_request(bigint, bigint[]);
+drop function if exists public.return_request(bigint, bigint[]);
+
 -- Entrega (CA-10.2): `aprobada` → `en_prestamo`, con todo el checklist marcado.
-create or replace function public.deliver_request(p_id bigint, p_checked_product_ids bigint[])
+-- p_checked_items: [{"product_id": 10, "quantity": 2}, …], los ítems marcados.
+create or replace function public.deliver_request(p_id bigint, p_checked_items jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -108,8 +147,14 @@ begin
     raise exception 'La solicitud está «%» y no se puede entregar.', v_req.status
       using errcode = '22023';
   end if;
+  -- Después del fin sus reservas ya no cubren las unidades: otra solicitud
+  -- puede tenerlas. Primero se editan las fechas (edit_request).
+  if v_ahora >= v_req.end_at then
+    raise exception 'La ventana de esta solicitud ya terminó. Edita sus fechas antes de entregarla.'
+      using errcode = '22023';
+  end if;
 
-  perform private.exigir_checklist(p_id, p_checked_product_ids, 'la entrega');
+  perform private.exigir_checklist(p_id, p_checked_items, 'la entrega');
 
   update public.requests r
      set status = 'en_prestamo', delivered_by = v_uid, delivered_at = v_ahora
@@ -138,16 +183,19 @@ begin
                              'start_at', v_req.start_at, 'end_at', v_req.end_at,
                              'items', v_items));
 
-  select p.full_name into v_nombre from public.profiles p where p.id = v_uid;
+  -- Lo que quedó registrado: con esto se arma el comprobante en PDF (CA-10.3).
+  v_nombre := private.nombre_visible(v_uid);
   return jsonb_build_object('ok', true, 'request_id', p_id, 'status', 'en_prestamo',
                             'delivered_by', v_uid, 'delivered_by_name', v_nombre,
-                            'delivered_at', v_ahora);
+                            'delivered_at', v_ahora,
+                            'start_at', v_req.start_at, 'end_at', v_req.end_at,
+                            'items', v_items);
 end;
 $$;
 
 -- Devolución (CA-10.4): `en_prestamo` → `devuelta`, con todo el checklist
 -- marcado. Libera las unidades desde este momento.
-create or replace function public.return_request(p_id bigint, p_checked_product_ids bigint[])
+create or replace function public.return_request(p_id bigint, p_checked_items jsonb)
 returns jsonb
 language plpgsql
 security definer
@@ -170,7 +218,7 @@ begin
       using errcode = '22023';
   end if;
 
-  perform private.exigir_checklist(p_id, p_checked_product_ids, 'la devolución');
+  perform private.exigir_checklist(p_id, p_checked_items, 'la devolución');
 
   update public.requests r
      set status = 'devuelta', returned_by = v_uid, returned_at = v_ahora
@@ -200,7 +248,7 @@ begin
                                                  'quantity', ri.quantity) order by ri.product_id), '[]'::jsonb)
                                          from public.request_items ri where ri.request_id = p_id)));
 
-  select p.full_name into v_nombre from public.profiles p where p.id = v_uid;
+  v_nombre := private.nombre_visible(v_uid);
   return jsonb_build_object('ok', true, 'request_id', p_id, 'status', 'devuelta',
                             'returned_by', v_uid, 'returned_by_name', v_nombre,
                             'returned_at', v_ahora);
@@ -211,16 +259,18 @@ $$;
 -- 4. Permisos: solo authenticated ejecuta las RPC; el rol se valida dentro
 --    (CA-10.5). La función privada no la ejecuta nadie desde la Data API.
 -- ---------------------------------------------------------------------
-revoke all on function private.exigir_checklist(bigint, bigint[], text)
-  from public, anon, authenticated;
+revoke all on function
+  private.exigir_checklist(bigint, jsonb, text),
+  private.nombre_visible(uuid)
+from public, anon, authenticated;
 
 revoke all on function
-  public.deliver_request(bigint, bigint[]),
-  public.return_request(bigint, bigint[])
+  public.deliver_request(bigint, jsonb),
+  public.return_request(bigint, jsonb)
 from public, anon;
 grant execute on function
-  public.deliver_request(bigint, bigint[]),
-  public.return_request(bigint, bigint[])
+  public.deliver_request(bigint, jsonb),
+  public.return_request(bigint, jsonb)
 to authenticated;
 
 commit;

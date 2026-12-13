@@ -46,12 +46,16 @@ async function error(rol, uid, sql, params = []) {
   });
 }
 
-const entregar = (uid, id, marcados) => uno(uid, 'select public.deliver_request($1, $2) j', [id, marcados]);
-const recibir = (uid, id, marcados) => uno(uid, 'select public.return_request($1, $2) j', [id, marcados]);
+/** Checklist como lo manda el cliente: [[producto, cantidad], …] → [{ product_id, quantity }, …].
+ *  Un valor que no es arreglo de pares (null, objetos raros) se manda tal cual. */
+const json = (m) => (m === null ? null : JSON.stringify(Array.isArray(m)
+  ? m.map((x) => (Array.isArray(x) ? { product_id: x[0], quantity: x[1] } : x)) : m));
+const entregar = (uid, id, marcados) => uno(uid, 'select public.deliver_request($1, $2::jsonb) j', [id, json(marcados)]);
+const recibir = (uid, id, marcados) => uno(uid, 'select public.return_request($1, $2::jsonb) j', [id, json(marcados)]);
 const entregarError = (uid, id, marcados) =>
-  error('authenticated', uid, 'select public.deliver_request($1, $2)', [id, marcados]);
+  error('authenticated', uid, 'select public.deliver_request($1, $2::jsonb)', [id, json(marcados)]);
 const recibirError = (uid, id, marcados) =>
-  error('authenticated', uid, 'select public.return_request($1, $2)', [id, marcados]);
+  error('authenticated', uid, 'select public.return_request($1, $2::jsonb)', [id, json(marcados)]);
 
 async function vaciar(uid) {
   const c = (await uno(uid, 'select public.get_cart() j')).cart;
@@ -85,9 +89,13 @@ async function aprobada(uid, items, win) {
 }
 
 const solicitud = async (id) => (await db.query('select * from public.requests where id = $1', [id])).rows[0];
-const productos = async (id) => (await db.query(
-  'select product_id from public.request_items where request_id = $1 order by product_id', [id])).rows
-  .map((x) => Number(x.product_id));
+/** Todos los ítems de la solicitud, como pares [producto, cantidad]. */
+const todo = async (id) => (await db.query(
+  'select product_id, quantity from public.request_items where request_id = $1 order by product_id', [id])).rows
+  .map((x) => [Number(x.product_id), x.quantity]);
+const SQL_EDITAR = 'select public.edit_request($1, $2, $3, $4::jsonb, null) j';
+const editar = (id, [ini, fin], pares) =>
+  uno(idAdmin, SQL_EDITAR, [id, ini, fin, JSON.stringify(pares.map(([product_id, quantity]) => ({ product_id, quantity })))]);
 const activas = async (id) => contar(`select (
     (select count(*) from public.asset_reservations where request_id = $1 and active)
   + (select coalesce(sum(quantity), 0) from public.stock_reservations where request_id = $1 and active))::int n`, [id]);
@@ -137,6 +145,24 @@ test('06b se detiene sin el 04 nuevo y no cambia nada', opciones, async () => {
   assert.equal(f.rows[0].n, 0);
 });
 
+test('06b se detiene con un 04 anterior (sin el aviso request_delivered) y no cambia nada', opciones, async () => {
+  const base = await nuevaBase();
+  await base.exec(fs.readFileSync(RUTA_CATALOGO, 'utf8'));
+  await base.exec(leer('supabase/sql/02_seguridad_catalogo.sql'));
+  await base.exec(leer('supabase/sql/03_cuentas.sql'));
+  await base.exec(leer('supabase/sql/04_reservas.sql'));
+  // Simula el 04 anterior: la restricción de avisos sin request_delivered.
+  await base.exec(`alter table public.email_outbox drop constraint email_outbox_kind_check;
+    alter table public.email_outbox add constraint email_outbox_kind_check
+      check (kind in ('account_pending', 'account_approved', 'account_rejected', 'account_disabled',
+                      'request_submitted', 'request_approved', 'request_rejected', 'request_edited'));`);
+  const msg = await debeFallar(base.exec(leer('supabase/sql/06b_entrega.sql')));
+  assert.match(msg, /Falta la versión nueva de 04_reservas\.sql \(entrega y devolución\)/);
+  await base.exec('rollback');
+  const f = await base.query(`select count(*)::int n from pg_proc where proname in ('deliver_request', 'return_request')`);
+  assert.equal(f.rows[0].n, 0);
+});
+
 test('volver a pegar el 04 después del 06b conserva las funciones, las columnas y el aviso', opciones, async () => {
   await db.exec(leer('supabase/sql/04_reservas.sql'));
   const f = await db.query(`select count(*)::int n from pg_proc where proname in ('deliver_request', 'return_request')`);
@@ -164,12 +190,18 @@ test('CA-10.2: entrega completa → en préstamo, con quién y cuándo, historia
   const id = await aprobada(est1, [[TASCAM, 1], [SOPORTES, 2]], [t(3, '10:00'), t(3, '12:00')]);
   const auditAntes = await contar(`select count(*)::int n from public.audit_log where action = 'request_delivered'`);
 
-  const r = await entregar(idAdmin, id, [TASCAM, SOPORTES]);
+  const r = await entregar(idAdmin, id, [[TASCAM, 1], [SOPORTES, 2]]);
   assert.equal(r.ok, true);
   assert.equal(r.status, 'en_prestamo');
   assert.equal(r.delivered_by, idAdmin);
   assert.equal(r.delivered_by_name, 'Admin de Prueba');
   assert.ok(Math.abs(new Date(r.delivered_at).getTime() - Date.now()) < 60_000);
+  // Devuelve lo registrado (con esto se arma el PDF): ventana e ítems con nombre.
+  assert.equal(new Date(r.start_at).toISOString(), new Date(t(3, '10:00')).toISOString());
+  assert.equal(new Date(r.end_at).toISOString(), new Date(t(3, '12:00')).toISOString());
+  assert.deepEqual(r.items.map((i) => [i.product_id, i.quantity]).sort((x, y) => x[0] - y[0]),
+    [[SOPORTES, 2], [TASCAM, 1]]);
+  assert.ok(r.items.every((i) => typeof i.product === 'string' && i.product.length > 0));
 
   const s = await solicitud(id);
   assert.equal(s.status, 'en_prestamo');
@@ -215,7 +247,7 @@ test('CA-10.2: entrega completa → en préstamo, con quién y cuándo, historia
     'select public.edit_request($1, $2, $3, $4::jsonb, null)',
     [id, t(4, '10:00'), t(4, '12:00'), JSON.stringify([{ product_id: TASCAM, quantity: 1 }])])));
   assert.equal(e, NO_EDITABLE);
-  assert.equal((await entregarError(idAdmin, id, [TASCAM, SOPORTES])).message,
+  assert.equal((await entregarError(idAdmin, id, [[TASCAM, 1], [SOPORTES, 2]])).message,
     'La solicitud está «en_prestamo» y no se puede entregar.');
 });
 
@@ -223,19 +255,30 @@ test('CA-10.2: con un ítem sin marcar no se entrega y no cambia nada', opciones
   const id = await aprobada(est2, [[TASCAM, 1], [SOFTBOX, 1], [OCULUS, 1]], [t(5, '10:00'), t(5, '12:00')]);
   const antes = await foto(id);
 
-  for (const marcados of [[TASCAM, SOFTBOX], [], null, [OCULUS]]) {
+  for (const marcados of [[[TASCAM, 1], [SOFTBOX, 1]], [], null, [[OCULUS, 1]], {}]) {
     const r = await entregarError(idAdmin, id, marcados);
     assert.equal(r.message, FALTA_ENTREGA, JSON.stringify(marcados));
     assert.equal(r.code, '22023');
   }
-  // Un producto que no es de la solicitud, o un nulo, tampoco pasa.
-  for (const marcados of [[TASCAM, SOFTBOX, OCULUS, SOPORTES], [TASCAM, SOFTBOX, OCULUS, null]]) {
-    assert.equal((await entregarError(idAdmin, id, marcados)).message, NO_COINCIDE, JSON.stringify(marcados));
+  // Un producto que no es de la solicitud, otra cantidad, un repetido o datos raros tampoco pasan.
+  const completos = [[TASCAM, 1], [SOFTBOX, 1], [OCULUS, 1]];
+  for (const marcados of [
+    [...completos, [SOPORTES, 1]],
+    [[TASCAM, 2], [SOFTBOX, 1], [OCULUS, 1]],
+    [...completos, [TASCAM, 1]],
+    [...completos, null],
+    [[TASCAM, 1], [SOFTBOX, 1], { product_id: OCULUS }],
+    [[TASCAM, 1], [SOFTBOX, 1], { product_id: String(OCULUS), quantity: 1 }],
+    [[TASCAM, 1], [SOFTBOX, 1], [OCULUS, 1.5]],
+    [[TASCAM, 1], [SOFTBOX, 1], [OCULUS, -1]],
+    Array.from({ length: 1001 }, () => [TASCAM, 1]),
+  ]) {
+    assert.equal((await entregarError(idAdmin, id, marcados)).message, NO_COINCIDE, JSON.stringify(marcados).slice(0, 80));
   }
   assert.deepEqual(await foto(id), antes);
 
-  // Con todos marcados (en cualquier orden, con repetidos) sí se entrega.
-  const r = await entregar(idAdmin, id, [OCULUS, TASCAM, SOFTBOX, TASCAM]);
+  // Con todos marcados, en cualquier orden, sí se entrega.
+  const r = await entregar(idAdmin, id, [[OCULUS, 1], [TASCAM, 1], [SOFTBOX, 1]]);
   assert.equal(r.status, 'en_prestamo');
 });
 
@@ -248,32 +291,32 @@ test('estado de origen incorrecto: falla con un mensaje claro y no cambia nada',
 
   for (const [id, estado] of [[pendiente, 'pendiente'], [rechazada, 'rechazada']]) {
     const antes = await foto(id);
-    const r = await entregarError(idAdmin, id, await productos(id));
+    const r = await entregarError(idAdmin, id, await todo(id));
     assert.equal(r.message, `La solicitud está «${estado}» y no se puede entregar.`);
     assert.equal(r.code, '22023');
-    assert.equal((await recibirError(idAdmin, id, await productos(id))).message,
+    assert.equal((await recibirError(idAdmin, id, await todo(id))).message,
       `La solicitud está «${estado}» y no se puede recibir.`);
     assert.deepEqual(await foto(id), antes);
   }
   // Una aprobada todavía no se puede recibir (primero se entrega).
-  assert.equal((await recibirError(idAdmin, aprob, [SOPORTES])).message,
+  assert.equal((await recibirError(idAdmin, aprob, [[SOPORTES, 1]])).message,
     'La solicitud está «aprobada» y no se puede recibir.');
   // Cancelada y vencida (puestas a mano: no hay RPC que las produzca con estas fechas).
   for (const estado of ['cancelada', 'vencida']) {
     const id = await pedir(est3, [[SOPORTES, 1]], W);
     await db.query('update public.requests set status = $2 where id = $1', [id, estado]);
-    assert.equal((await entregarError(idAdmin, id, [SOPORTES])).message,
+    assert.equal((await entregarError(idAdmin, id, [[SOPORTES, 1]])).message,
       `La solicitud está «${estado}» y no se puede entregar.`);
   }
   // Una devuelta no se vuelve a entregar ni a recibir.
-  await entregar(idAdmin, aprob, [SOPORTES]);
-  await recibir(idAdmin, aprob, [SOPORTES]);
-  assert.equal((await entregarError(idAdmin, aprob, [SOPORTES])).message,
+  await entregar(idAdmin, aprob, [[SOPORTES, 1]]);
+  await recibir(idAdmin, aprob, [[SOPORTES, 1]]);
+  assert.equal((await entregarError(idAdmin, aprob, [[SOPORTES, 1]])).message,
     'La solicitud está «devuelta» y no se puede entregar.');
-  assert.equal((await recibirError(idAdmin, aprob, [SOPORTES])).message,
+  assert.equal((await recibirError(idAdmin, aprob, [[SOPORTES, 1]])).message,
     'La solicitud está «devuelta» y no se puede recibir.');
   // Una solicitud que no existe.
-  const r = await entregarError(idAdmin, 999_999, [SOPORTES]);
+  const r = await entregarError(idAdmin, 999_999, [[SOPORTES, 1]]);
   assert.equal(r.message, 'No encontramos esa solicitud.');
   assert.equal(r.code, 'P0002');
 });
@@ -287,7 +330,7 @@ test('la entrega funciona con la ventana ya iniciada, y una solicitud en présta
   await db.query(`update public.asset_reservations
     set during = tstzrange(now() - interval '1 hour', now() + interval '3 hours', '[)') where request_id = $1`, [id]);
 
-  const r = await entregar(idAdmin, id, [OCULUS]);
+  const r = await entregar(idAdmin, id, [[OCULUS, 1]]);
   assert.equal(r.status, 'en_prestamo');
   const a = (await db.query(`select details from public.audit_log
     where action = 'request_delivered' and target_id = $1`, [String(id)])).rows[0];
@@ -308,7 +351,7 @@ test('la entrega funciona con la ventana ya iniciada, y una solicitud en présta
 test('CA-10.4: la devolución libera las unidades y otra persona puede reservarlas', opciones, async () => {
   const W = [t(11, '10:00'), t(11, '12:00')];
   const id = await aprobada(est1, [[TASCAM, 3], [SOFTBOX, 2]], W);
-  await entregar(idAdmin, id, [TASCAM, SOFTBOX]);
+  await entregar(idAdmin, id, [[TASCAM, 3], [SOFTBOX, 2]]);
 
   // Mientras está en préstamo, nadie más las consigue.
   assert.match(await pedirFalla(est2, [[TASCAM, 1]], W), new RegExp(NO_DISPONIBLE));
@@ -317,11 +360,12 @@ test('CA-10.4: la devolución libera las unidades y otra persona puede reservarl
 
   // Checklist incompleto: no se recibe.
   const antes = await foto(id);
-  assert.equal((await recibirError(idAdmin, id, [TASCAM])).message, FALTA_DEVOLUCION);
+  assert.equal((await recibirError(idAdmin, id, [[TASCAM, 3]])).message, FALTA_DEVOLUCION);
+  assert.equal((await recibirError(idAdmin, id, [[TASCAM, 2], [SOFTBOX, 2]])).message, NO_COINCIDE);
   assert.deepEqual(await foto(id), antes);
 
   const auditAntes = await contar(`select count(*)::int n from public.audit_log where action = 'request_returned'`);
-  const r = await recibir(idAdmin, id, [SOFTBOX, TASCAM]);
+  const r = await recibir(idAdmin, id, [[SOFTBOX, 2], [TASCAM, 3]]);
   assert.equal(r.ok, true);
   assert.equal(r.status, 'devuelta');
   assert.equal(r.returned_by, idAdmin);
@@ -365,24 +409,24 @@ test('CA-10.5: un estudiante recibe error de permiso y no cambia nada', opciones
   const id = await aprobada(est1, [[SOPORTES, 1]], W);
   const antes = await foto(id);
   for (const uid of [est1, est2]) {
-    const r = await entregarError(uid, id, [SOPORTES]);
+    const r = await entregarError(uid, id, [[SOPORTES, 1]]);
     assert.equal(r.message, SOLO_ADMIN);
     assert.equal(r.code, '42501');
   }
   assert.deepEqual(await foto(id), antes);
 
-  await entregar(idAdmin, id, [SOPORTES]);
+  await entregar(idAdmin, id, [[SOPORTES, 1]]);
   const antes2 = await foto(id);
-  const r = await recibirError(est1, id, [SOPORTES]);
+  const r = await recibirError(est1, id, [[SOPORTES, 1]]);
   assert.equal(r.message, SOLO_ADMIN);
   assert.equal(r.code, '42501');
   assert.deepEqual(await foto(id), antes2);
 
   // anon ni siquiera puede ejecutarlas; la función privada no la ejecuta nadie.
-  for (const sql of ['select public.deliver_request(1, array[1]::bigint[])', 'select public.return_request(1, array[1]::bigint[])']) {
+  for (const sql of [`select public.deliver_request(1, '[]'::jsonb)`, `select public.return_request(1, '[]'::jsonb)`]) {
     assert.match((await error('anon', null, sql)).message, /permission denied/);
   }
-  assert.match((await error('authenticated', est1, `select private.exigir_checklist(1, array[1]::bigint[], 'x')`)).message,
+  assert.match((await error('authenticated', est1, `select private.exigir_checklist(1, '[]'::jsonb, 'x')`)).message,
     /permission denied/);
   // Tampoco por escritura directa.
   assert.match((await error('authenticated', est1,
@@ -399,10 +443,68 @@ test('las funciones son SECURITY DEFINER con search_path vacío y los permisos s
     assert.deepEqual(x.proconfig, ['search_path=""'], x.proname);
   }
   const p = await db.query(`select
-      has_function_privilege('anon', 'public.deliver_request(bigint, bigint[])', 'execute') anon_e,
-      has_function_privilege('anon', 'public.return_request(bigint, bigint[])', 'execute') anon_r,
-      has_function_privilege('authenticated', 'public.deliver_request(bigint, bigint[])', 'execute') aut_e,
-      has_function_privilege('authenticated', 'public.return_request(bigint, bigint[])', 'execute') aut_r,
-      has_function_privilege('authenticated', 'private.exigir_checklist(bigint, bigint[], text)', 'execute') priv`);
-  assert.deepEqual(p.rows[0], { anon_e: false, anon_r: false, aut_e: true, aut_r: true, priv: false });
+      has_function_privilege('anon', 'public.deliver_request(bigint, jsonb)', 'execute') anon_e,
+      has_function_privilege('anon', 'public.return_request(bigint, jsonb)', 'execute') anon_r,
+      has_function_privilege('authenticated', 'public.deliver_request(bigint, jsonb)', 'execute') aut_e,
+      has_function_privilege('authenticated', 'public.return_request(bigint, jsonb)', 'execute') aut_r,
+      has_function_privilege('authenticated', 'private.exigir_checklist(bigint, jsonb, text)', 'execute') priv,
+      has_function_privilege('authenticated', 'private.nombre_visible(uuid)', 'execute') priv2`);
+  assert.deepEqual(p.rows[0], { anon_e: false, anon_r: false, aut_e: true, aut_r: true, priv: false, priv2: false });
+  // Las firmas viejas (lista de product_id sin cantidad) no quedan.
+  const viejas = await db.query(`select count(*)::int n from pg_proc p
+    where p.proname in ('deliver_request', 'return_request', 'exigir_checklist')
+      and pg_get_function_identity_arguments(p.oid) like '%bigint[]%'`);
+  assert.equal(viejas.rows[0].n, 0);
+});
+
+// ------------------------------------------------------------ hallazgos de la revisión
+test('con la ventana ya terminada no se entrega: sus reservas ya no protegen las unidades', opciones, async () => {
+  const W = [t(15, '10:00'), t(15, '12:00')];
+  const id = await aprobada(est2, [[OCULUS, 1]], W);
+  // Simula que la ventana terminó hace dos horas sin que se entregara (sin cruzarse con
+  // la OCULUS que otra prueba dejó en préstamo desde hace una hora).
+  await db.query(`update public.requests set start_at = now() - interval '5 hours', end_at = now() - interval '2 hours'
+    where id = $1`, [id]);
+  await db.query(`update public.asset_reservations
+    set during = tstzrange(now() - interval '5 hours', now() - interval '2 hours', '[)') where request_id = $1`, [id]);
+  const antes = await foto(id);
+  const r = await entregarError(idAdmin, id, [[OCULUS, 1]]);
+  assert.equal(r.message, 'La ventana de esta solicitud ya terminó. Edita sus fechas antes de entregarla.');
+  assert.equal(r.code, '22023');
+  assert.deepEqual(await foto(id), antes);
+  // Con fechas nuevas (edit_request) se puede entregar, aunque sea antes del inicio.
+  await editar(id, [t(16, '10:00'), t(16, '12:00')], [[OCULUS, 1]]);
+  assert.equal((await entregar(idAdmin, id, [[OCULUS, 1]])).status, 'en_prestamo');
+});
+
+test('si otra persona editó la solicitud mientras se revisaba, el checklist viejo no pasa', opciones, async () => {
+  const W = [t(17, '10:00'), t(17, '12:00')];
+  const id = await aprobada(est3, [[TASCAM, 1]], W);
+  const viejo = await todo(id); // lo que vio el administrador al abrir el checklist
+  // Otro administrador cambia la cantidad y agrega un equipo.
+  await editar(id, [t(17, '10:00'), t(17, '14:00')], [[TASCAM, 2]]);
+  const antes = await foto(id);
+  assert.equal((await entregarError(idAdmin, id, viejo)).message, NO_COINCIDE);
+  await editar(id, [t(17, '10:00'), t(17, '14:00')], [[TASCAM, 2], [SOPORTES, 3]]);
+  assert.equal((await entregarError(idAdmin, id, [[TASCAM, 2]])).message, FALTA_ENTREGA);
+  assert.equal((await solicitud(id)).status, 'aprobada');
+  assert.equal(antes.audit, (await foto(id)).audit);
+  // Con la lista actual sí, y la respuesta trae lo editado (para el PDF).
+  const r = await entregar(idAdmin, id, await todo(id));
+  assert.equal(new Date(r.end_at).toISOString(), new Date(t(17, '14:00')).toISOString());
+  assert.deepEqual(r.items.map((i) => [i.product_id, i.quantity]).sort((x, y) => x[0] - y[0]),
+    [[SOPORTES, 3], [TASCAM, 2]]);
+});
+
+test('un administrador sin nombre aparece con su correo', opciones, async () => {
+  await db.query(`insert into public.admin_emails (email) values ('zz-prueba-admin2@usfq.edu.ec')`);
+  const admin2 = await crearUsuario('zz-prueba-admin2@usfq.edu.ec');
+  await db.query(`update public.profiles set full_name = '  ' where id = $1`, [admin2]);
+  const id = await aprobada(est1, [[SOPORTES, 1]], [t(19, '10:00'), t(19, '12:00')]);
+  const r = await entregar(admin2, id, [[SOPORTES, 1]]);
+  assert.equal(r.delivered_by_name, 'zz-prueba-admin2@usfq.edu.ec');
+  const d = await recibir(admin2, id, [[SOPORTES, 1]]);
+  assert.equal(d.returned_by_name, 'zz-prueba-admin2@usfq.edu.ec');
+  const v = await filas(idAdmin, 'select delivered_by_name, returned_by_name from public.admin_requests where id = $1', [id]);
+  assert.deepEqual(v[0], { delivered_by_name: 'zz-prueba-admin2@usfq.edu.ec', returned_by_name: 'zz-prueba-admin2@usfq.edu.ec' });
 });
