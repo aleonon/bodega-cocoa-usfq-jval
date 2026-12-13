@@ -15,6 +15,7 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 5. [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql): carrito, solicitudes y reservas.
 6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
 7. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
+8. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql): el administrador edita fechas y equipos de una solicitud (ver el paso 5d). Va **después** del 04; no depende del 05 ni del 07.
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -193,6 +194,27 @@ Esperado: `tiene_contrasena = false`, `confirmado = true` y `status = habilitado
 | `select pg_get_triggerdef(oid) from pg_trigger where tgname = 'cocoa_al_confirmar_correo';` | Empieza con `CREATE TRIGGER cocoa_al_confirmar_correo BEFORE UPDATE OF email_confirmed_at` |
 | Tras crear una cuenta en /admin: `select email, full_name, used_at, revoked_at from public.preauthorized_emails;` | Una fila con `used_at` y `revoked_at` vacíos |
 | Tras el primer ingreso de esa persona: `select email, status from public.profiles where email = '<correo>';` | `habilitado`, y en la fila anterior `used_at` con fecha |
+
+## 5d. Pegar en Supabase: «Editar» solicitudes (CA-9.1 a CA-9.5, 13 dic 2026)
+
+El administrador puede cambiar fechas y equipos de una solicitud **pendiente** o **aprobada** desde **/admin → Solicitudes → Editar**. La base revisa la disponibilidad en la nueva ventana; si un equipo no cabe, no cambia nada.
+
+En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
+
+1. **Otra vez** [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql). La asignación de unidades de `submit_request` pasó a una función privada compartida (`private.asignar_unidades`), sin cambiar su comportamiento, y el aviso `request_edited` se agregó a la cola de correos. Es idempotente: no borra datos.
+2. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql). Crea la función `edit_request`. Si el 04 nuevo no está aplicado, se detiene con «Falta la versión nueva de 04_reservas.sql: vuelve a pegarlo completo antes que este script.» y no cambia nada. Es idempotente.
+
+Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06 (la función sigue ahí), pero hacerlo no daña nada.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select oid::regprocedure from pg_proc where proname in ('edit_request', 'asignar_unidades') order by 1;` | 2 filas: `private.asignar_unidades(bigint,tstzrange)` y `edit_request(bigint,timestamp with time zone,timestamp with time zone,jsonb,text)` |
+| `select has_function_privilege('anon', 'public.edit_request(bigint, timestamptz, timestamptz, jsonb, text)', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.edit_request(bigint, timestamptz, timestamptz, jsonb, text)', 'execute') as autenticado_puede, has_function_privilege('authenticated', 'private.asignar_unidades(bigint, tstzrange)', 'execute') as privada;` | `false`, `true`, `false` (la función igual exige administrador dentro) |
+| `select pg_get_constraintdef(oid) like '%request_edited%' from pg_constraint where conname = 'email_outbox_kind_check';` | `true` |
+| Tras editar una solicitud en /admin: `select action, details->'cambios' from public.audit_log where action = 'request_edited' order by id desc limit 1;` | Una fila con lo que cambió |
+| Y: `select kind, to_email, payload->'cambios' from public.email_outbox where kind = 'request_edited' order by id desc limit 1;` | El aviso para la persona solicitante |
 
 ## 6. Envío de correos
 

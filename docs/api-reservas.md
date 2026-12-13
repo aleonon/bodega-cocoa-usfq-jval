@@ -1,7 +1,7 @@
 # API de reservas (carrito, solicitudes y decisión del administrador)
 
-Contrato de `supabase/sql/04_reservas.sql` para quien construye la interfaz. **No hace falta leer el SQL.**
-Criterios cubiertos: CA-3.1 a CA-3.9 y CA-4.1 a CA-4.7 de `docs/specs/01-recorrido-2-dic.md`.
+Contrato de `supabase/sql/04_reservas.sql` y `supabase/sql/06_editar_solicitud.sql` para quien construye la interfaz. **No hace falta leer el SQL.**
+Criterios cubiertos: CA-3.1 a CA-3.9 y CA-4.1 a CA-4.7 de `docs/specs/01-recorrido-2-dic.md`, y CA-9.1 a CA-9.5 de `docs/specs/02-ajustes-cliente.md`. **CA-4.4 («el administrador no edita») quedó reemplazado por CA-9.1 a CA-9.5 (RC2-01)**: ver [`edit_request`](#edit_requestp_id-p_start-p_end-p_items-p_reason).
 
 ## Reglas generales
 
@@ -237,7 +237,7 @@ const { data: vencidas } = await supabase.rpc('expire_requests');
 
 ## `approve_request(p_id)`
 
-Aprueba la solicitud **completa** (CA-4.2, CA-4.5, CA-4.7). No hay aprobación parcial ni edición (CA-4.4, E30-01).
+Aprueba la solicitud **completa** (CA-4.2, CA-4.5, CA-4.7). No hay aprobación parcial. Para cambiar fechas o equipos antes o después de aprobar, usa [`edit_request`](#edit_requestp_id-p_start-p_end-p_items-p_reason).
 
 - **Quién:** administrador habilitado.
 - **Parámetros:** `p_id` `bigint`.
@@ -282,6 +282,61 @@ const { data, error } = await supabase.rpc('reject_request', {
   p_id: 42, p_reason: 'Una unidad está en mantenimiento',
 });
 ```
+
+## `edit_request(p_id, p_start, p_end, p_items, p_reason)`
+
+El administrador cambia las fechas y los equipos de una solicitud `pendiente` o `aprobada` (CA-9.1 a CA-9.5, RC2-01). Vive en `06_editar_solicitud.sql`.
+
+- **Quién:** administrador habilitado. Un estudiante recibe «Solo un administrador de COCOA puede hacer esto.» aunque la solicitud sea suya (CA-9.5). `anon` no puede ejecutarla.
+- **Parámetros:**
+  - `p_id` `bigint`.
+  - `p_start`, `p_end` `timestamptz` (ISO con zona). Se aplican **las mismas reglas que `set_cart_window`** (CA-3.3): inicio futuro, fin posterior, intervalos de 30 minutos y horario de retiro. Por eso **una aprobada cuyo inicio ya pasó no se puede editar** (SUPUESTO S2).
+  - `p_items` `jsonb`: la lista **completa** como debe quedar, `[{ "product_id": 10, "quantity": 2 }, …]`. Lo que no aparece se quita. Un producto repetido se suma. De 1 a 200 renglones, cantidades enteras de 1 a 1000. Solo productos: una solicitud ya guarda los kits como sus componentes.
+  - `p_reason` `text`, opcional (hasta 500 caracteres). Va al historial y al aviso para la persona.
+- **Qué hace, en UNA transacción (todo o nada):**
+  1. Vence las pendientes cuyo inicio ya llegó y bloquea la solicitud (`for update`). Dos ediciones de la misma solicitud, o una edición y una aprobación o un rechazo, van en fila.
+  2. Borra todas las reservas de la solicitud (no las desactiva: las llaves únicas impedirían volver a asignar la misma unidad), reemplaza sus ítems y cambia sus fechas. **El estado no cambia**: una aprobada sigue aprobada y `resolved_by`/`resolved_at` no se tocan.
+  3. Reasigna unidades con la **misma lógica que `submit_request`** (`private.asignar_unidades`): unidades con serie por `EXCLUDE`; lotes con `FOR UPDATE` y suma de reservas solapadas; mismo orden de bloqueo.
+  4. Si un equipo no cabe, nada cambia (CA-9.2).
+  5. Deja `audit_log` (`action = 'request_edited'`) con `antes` y `despues` (ventana, ítems, unidades y lotes retenidos), `cambios`, `estado` y `motivo` (CA-9.1).
+  6. Deja un aviso en `email_outbox` (`kind = 'request_edited'`, `to_email` = solicitante) con `antes`, `despues` (sin unidades concretas), `cambios` (`fechas`, `agregados`, `quitados`, `cantidades`) y `motivo` (CA-9.3). Por ahora no se envía ningún correo real (A5).
+- **Devuelve:** `{ ok: true, request_id, status, start_at, end_at, items: [{ product_id, product, quantity }] }`.
+- **Errores:**
+
+| Situación | `error.code` | `error.message` |
+|---|---|---|
+| No es administrador (CA-9.5) | `42501` | «Solo un administrador de COCOA puede hacer esto.» |
+| Estado `en_prestamo`, `devuelta`, `rechazada`, `cancelada` o `vencida` (CA-9.4) | `22023` | «Esta solicitud ya no se puede editar.» |
+| No existe | `P0002` | «No encontramos esa solicitud.» |
+| Un equipo no cabe en la nueva ventana (CA-9.2). `error.details` = `product_id=<id>` | `P0001` | «Ese equipo ya no está disponible en esas fechas. Equipo: Grabadora portátil Tascam DR-05.» |
+| Lista vacía o no es un arreglo | `22023` | «Agrega al menos un equipo a la solicitud.» |
+| Más de 200 renglones | `22023` | «Una solicitud puede tener como máximo 200 equipos.» |
+| Renglón sin `product_id` o `quantity` numéricos, o cantidad no entera | `22023` | «Cada equipo necesita un producto y una cantidad entera.» |
+| Cantidad menor que 1 | `22023` | «La cantidad debe ser al menos 1.» |
+| Cantidad mayor que 1000 (también la suma de repetidos) | `22023` | «La cantidad es demasiado grande.» |
+| Producto inexistente | `P0002` | «No encontramos ese equipo.» |
+| Motivo de más de 500 caracteres | `22023` | «El motivo no puede pasar de 500 caracteres.» |
+| Mismas fechas y mismos equipos | `22023` | «No hay cambios para guardar.» |
+| Reglas de ventana | `22023` | Los mismos mensajes de `set_cart_window` (por ejemplo «El inicio debe ser en el futuro.») |
+
+```ts
+const { data, error } = await supabase.rpc('edit_request', {
+  p_id: 42,
+  p_start: '2026-12-20T10:00:00-05:00',
+  p_end: '2026-12-20T14:00:00-05:00',
+  p_items: [{ product_id: 10, quantity: 3 }, { product_id: 5, quantity: 6 }],
+  p_reason: 'El docente pidió un equipo más',
+});
+if (error?.code === 'P0001') {
+  const productoId = Number(/product_id=(\d+)/.exec(error.details ?? '')?.[1]);
+  mostrarJuntoAlItem(productoId, error.message);   // CA-9.2: nada cambió
+} else if (error) mostrarError(error.message);
+else mostrarExito('Solicitud actualizada.');       // data.status conserva el estado
+```
+
+En el cliente: `editarSolicitud(id, { inicio, fin, items: [{ productoId, cantidad }], motivo? })` en `client/src/api/solicitudes.ts`. Si falla, lanza `ErrorSolicitudes` con `productoId` cuando un equipo no cupo.
+
+**Estudiante y cancelación (CA-9.5):** no existe ninguna función para que la persona edite o cancele su solicitud, y las tablas siguen sin `insert`, `update` ni `delete` para `authenticated`.
 
 ---
 
