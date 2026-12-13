@@ -90,8 +90,9 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
 2. En la copia, cambia `admin@ejemplo.invalid` por tu correo institucional real, en minúsculas. Si hay varios administradores, agrega una fila por cada uno.
 3. Pega el contenido en el **SQL Editor** y pulsa **Run**.
 4. Regístrate en la web con ese correo **usando el código** (sin contraseña) y verifícalo. Al confirmar, tu cuenta queda como **administrador habilitado**.
-   - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve, pero solo si tu correo ya estaba verificado y la cuenta se creó con código.
-   - **Una cuenta con contraseña no se promueve sola.** Es a propósito: evita que alguien registre antes tu correo con una contraseña suya y se quede con el rol de administrador cuando tú confirmes el código. Si te pasa, borra ese usuario en **Authentication → Users** y regístrate de nuevo con código.
+   - Si ya te habías registrado antes de cargar tu correo, el mismo script te promueve si tu correo ya estaba verificado.
+   - **Al promoverte se anula la contraseña de la cuenta.** Supabase Auth le pone una contraseña temporal a toda cuenta creada con código; al anularla, nadie que haya registrado antes tu correo con una contraseña suya conserva el acceso. Desde entonces entras solo con código.
+   - **Una cuenta creada ya confirmada y con contraseña** (por ejemplo, desde **Authentication → Users**) no se promueve sola: queda `pendiente`.
 
 ## 5b. Dejar un solo administrador
 
@@ -105,23 +106,23 @@ No incluyas `{{ .ConfirmationURL }}`: queremos que la persona escriba el código
    Todo archivo `supabase/sql/*.local.sql` está en `.gitignore`: nunca se sube.
 3. **Antes**, comprueba sin cambiar nada cómo está esa cuenta (cambia `<correo>`):
    ```sql
-   select coalesce(encrypted_password, '') = '' as sin_contrasena,
-          email_confirmed_at is not null      as confirmado
+   select email_confirmed_at is not null as confirmado
      from auth.users where email = '<correo>';
    ```
-   - `true · true`: se promoverá. Sigue al punto 4.
-   - Ninguna fila, `confirmado = false` o `sin_contrasena = false`: la función **aborta sin cambiar nada** y el administrador actual sigue siéndolo. Esa persona debe entrar primero en la web **con su código** (si la cuenta tiene contraseña, bórrala antes en **Authentication → Users**) y luego vuelves a ejecutar la línea.
-   *Por confirmar:* no está comprobado en el proyecto real si Supabase guarda una contraseña interna en las cuentas creadas con código. Si esta consulta da `false` para una cuenta que sí entró con código, la misma condición de `03_cuentas.sql` tampoco la promueve; avísale al equipo antes de seguir.
+   - `true`: se promoverá. Sigue al punto 4.
+   - Ninguna fila o `false`: la función **aborta sin cambiar nada** y el administrador actual sigue siéndolo. Esa persona debe entrar primero en la web **con su código** y luego vuelves a ejecutar la línea.
    Para ensayar sin guardar nada, ejecuta `begin;`, la línea del punto 2 y `rollback;` juntas: ves la tabla de resultado y nada cambia.
 4. Pega la línea del punto 2 en el **SQL Editor** y pulsa **Run**. En una sola transacción:
    - `admin_emails` queda solo con ese correo;
    - cualquier otro administrador vuelve a `estudiante` o `docente_personal` según su dominio, con el mismo `status`;
-   - ese correo queda **administrador habilitado**. Antes de tocar nada, la función comprueba que se registró **con código** y lo confirmó; si no, aborta (ver abajo) y no cambia nada;
+   - ese correo queda **administrador habilitado**. Antes de tocar nada, la función comprueba que ya confirmó su correo; si no, aborta (ver abajo) y no cambia nada;
+   - si esa cuenta tiene contraseña (la temporal de Supabase Auth o la de alguien que registró antes el correo), **se anula**: desde entonces entra solo con código;
    - cada cambio queda en `audit_log`.
 5. El resultado es una tabla `correo · accion`. Las acciones posibles:
 
 | Acción | Qué significa |
 | --- | --- |
+| `contrasena_anulada` | Se anuló la contraseña de la cuenta elegida |
 | `quitado_de_admin_emails` / `agregado_a_admin_emails` | Cambios en la lista de correos de administradores |
 | `quitado_rol_administrador` | Esa cuenta dejó de ser administradora (conserva su estado) |
 | `promovido_a_administrador` | El correo elegido ya es administrador habilitado |
@@ -133,7 +134,6 @@ Errores posibles. En todos, **no se cambia nada** y el administrador actual sigu
 | --- | --- |
 | «No se puede dejar a «…» como administrador: aún no tiene cuenta. No se cambió nada. Esa persona debe entrar primero con su código y luego volver a ejecutar esto.» | Que esa persona entre en la web con su código; luego vuelve a ejecutar la línea |
 | «… aún no confirma su código. …» | Que escriba el código que le llegó; luego vuelve a ejecutar la línea |
-| «… su cuenta se creó con contraseña (bórrala en Authentication → Users). …» | Borra esa cuenta en **Authentication → Users**, que entre de nuevo con código y vuelve a ejecutar la línea |
 | «El correo «…» no es de un dominio permitido…» | Revisa el correo |
 | «Otra cuenta pasó a administrador mientras se ejecutaba…» | Vuelve a ejecutarla |
 | «No se puede quitar el rol a «…»: su dominio ya no está en allowed_email_domains…» | Vuelve a agregar ese dominio en `allowed_email_domains` o pide ayuda al equipo |
@@ -154,17 +154,34 @@ El administrador puede crear una cuenta desde **/admin → Cuentas → Crear cue
 
 En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
 
-1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Cambió una sola función (`private.aplicar_confirmacion`, la que se ejecuta al confirmar el correo). Es idempotente: no borra datos. Si no pegas el 07, se comporta igual que antes.
-2. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql). Crea la tabla `preauthorized_emails` y las funciones `admin_crear_cuenta` y `admin_revocar_preautorizacion`. Es idempotente.
+1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Cambió lo que pasa al confirmar el correo: el trigger `cocoa_al_confirmar_correo` ahora corre **antes** de guardar la confirmación (se cambia con `create or replace`, sin borrarlo) y `private.aplicar_confirmacion` tiene otra firma (el script borra la vieja). Es idempotente: no borra datos.
+2. **Otra vez** [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql), si ya lo tenías (paso 5b). Ahora anula la contraseña en vez de abortar.
+3. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql). Crea la tabla `preauthorized_emails` y las funciones `admin_crear_cuenta` y `admin_revocar_preautorizacion`. Es idempotente.
 
-**⚠️ Pendiente de decisión (12 dic 2026):** hoy la preautorización, como la promoción a administrador, solo se aplica si la cuenta **no tiene contraseña**. Pero el código público de Supabase Auth (`internal/api/magic_link.go`, «Sign them up with temporary password») muestra que un usuario **nuevo** que entra con código recibe una **contraseña temporal aleatoria**. Si el servicio alojado hace lo mismo, ni la preautorización ni la promoción automática a administrador se aplicarán en el proyecto real: la cuenta quedará `pendiente`. Compruébalo con esta consulta de solo lectura sobre una cuenta creada con código (cambia `<correo>`):
+Si usas la plantilla `03b_admins.ejemplo.sql`, vuelve a copiarla en tu `03b_admins.local.sql`: también cambió.
+
+**Contraseña temporal (decidido el 12 dic 2026):** Supabase Auth le pone una **contraseña temporal aleatoria** a toda cuenta nueva creada con código, así que «no tener contraseña» no sirve para reconocerlas. Ahora la preautorización y la promoción a administrador se aplican **en el instante en que la persona confirma su correo con el código**, y en esa misma operación la base **anula la contraseña** de esa cuenta. Así nadie que haya registrado antes el correo con una contraseña suya conserva el acceso. Una cuenta creada ya confirmada **con** contraseña (paso 7) no se habilita ni se promueve por esta vía: se aprueba a mano.
+
+Para comprobarlo, que una persona preautorizada (o un correo de `admin_emails`) entre por primera vez con su código y corre esta consulta de solo lectura (cambia `<correo>`):
 
 ```sql
-select email, coalesce(encrypted_password, '') <> '' as tiene_contrasena, email_confirmed_at
-  from auth.users where email = '<correo>';
+select u.email,
+       coalesce(u.encrypted_password, '') <> '' as tiene_contrasena,
+       u.email_confirmed_at is not null          as confirmado,
+       p.user_type, p.status
+  from auth.users u join public.profiles p on p.id = u.id
+ where u.email = '<correo>';
 ```
 
-Si `tiene_contrasena` es `true`, avisa al equipo: hay que cambiar la regla «sin contraseña» (ver el reporte del 12 dic). Las cuentas de demostración con contraseña (paso 7) tampoco se habilitan por esta vía.
+Esperado: `tiene_contrasena = false`, `confirmado = true` y `status = habilitado` (con `user_type = administrador` si es de `admin_emails`). Si sale `tiene_contrasena = true` o `status = pendiente`, avisa al equipo con el resultado de esa consulta.
+
+**Prueba de toma previa (opcional, con un correo de prueba tuyo):** regístralo primero con una contraseña desde un cliente de Supabase (sin confirmarlo), preautorízalo en /admin, entra en la web con el código y después intenta iniciar sesión con aquella contraseña: debe fallar.
+
+**Condiciones para que funcione:**
+- **«Confirm email»** debe seguir encendido (paso 2). Si se apaga, las cuentas nacen ya confirmadas con su contraseña temporal y todas quedan `pendiente`, sin ningún error visible.
+- **Solo el proveedor de correo activo.** Cualquier paso de «sin confirmar» a «confirmado» cuenta como confirmación por código. Si se activa otro proveedor (Google, Azure…) o se confirma a mano desde el panel, un correo de `admin_emails` o preautorizado también se promovería o se habilitaría.
+
+**Riesgo aceptado:** si una cuenta ya está `pendiente` y el administrador la habilita (con «Crear cuenta» o «Aprobar»), su contraseña **no** se toca. Si alguien registró antes ese correo con una contraseña suya, quien la borra es Supabase Auth cuando el dueño pide su código; eso no se ha comprobado en el proyecto real.
 
 ### Cómo sé que funcionó
 
@@ -172,7 +189,8 @@ Si `tiene_contrasena` es `true`, avisa al equipo: hay que cambiar la regla «sin
 | --- | --- |
 | `select to_regclass('public.preauthorized_emails');` | `preauthorized_emails` (no `null`) |
 | `select has_function_privilege('anon', 'public.admin_crear_cuenta(text, text)', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.admin_crear_cuenta(text, text)', 'execute') as autenticado_puede;` | `false`, `true` (la función igual exige administrador dentro) |
-| `select prosrc like '%preauthorized_emails%' from pg_proc where proname = 'aplicar_confirmacion';` | `true` (el 03 nuevo está aplicado) |
+| `select oid::regprocedure from pg_proc where proname = 'aplicar_confirmacion';` | 1 fila: `private.aplicar_confirmacion(uuid,boolean)` (el 03 nuevo está aplicado) |
+| `select pg_get_triggerdef(oid) from pg_trigger where tgname = 'cocoa_al_confirmar_correo';` | Empieza con `CREATE TRIGGER cocoa_al_confirmar_correo BEFORE UPDATE OF email_confirmed_at` |
 | Tras crear una cuenta en /admin: `select email, full_name, used_at, revoked_at from public.preauthorized_emails;` | Una fila con `used_at` y `revoked_at` vacíos |
 | Tras el primer ingreso de esa persona: `select email, status from public.profiles where email = '<correo>';` | `habilitado`, y en la fila anterior `used_at` con fecha |
 
@@ -206,13 +224,13 @@ Si el día de la demo no hay SMTP propio:
 
 *Por confirmar:* si el hook «Before User Created» también se aplica a los usuarios creados desde el panel. Aunque no se aplique, el trigger de `03_cuentas.sql` rechaza los dominios no permitidos. En ese caso Supabase muestra un error genérico («Database error saving new user») en lugar del mensaje en español; la web deberá traducirlo.
 
-**Las cuentas de demostración nunca deben estar en `admin_emails`.** Como tienen contraseña, no se promueven a administrador.
+**Las cuentas de demostración nunca deben estar en `admin_emails`.** Como se crean ya confirmadas y con contraseña, no se promueven a administrador. Ojo: si luego ejecutas `05` o `03b` sobre una de ellas, su contraseña se anula.
 
 ## Notas de seguridad que conviene saber
 
 - **Cambio de correo:** si alguien cambia el correo de su cuenta, el nuevo también tiene que ser USFQ; si no, el cambio se rechaza. Si es válido, el perfil se actualiza y queda registrado en `audit_log`.
 - **Un administrador puede deshabilitar a otro administrador**, pero no a sí mismo. Quitar un correo de `admin_emails` a mano **no** le quita el rol a quien ya es administrador. Para dejar un solo administrador y quitar el rol a los demás, usa el paso 5b.
-- *Por confirmar:* qué hace Supabase con un usuario sin confirmar que se registró con contraseña cuando el dueño real del correo entra con código. Mientras tanto, la promoción automática a administrador ya está protegida (ver el paso 5).
+- **Toma previa:** si alguien registra antes un correo ajeno con una contraseña suya, cuando el dueño real confirma con su código la cuenta se promueve o se habilita **solo** si es de `admin_emails` o está preautorizada, y en ese caso la contraseña se anula. Las demás cuentas quedan `pendiente` con su contraseña: el administrador decide.
 
 ## 8. Comprobar que `private` no está expuesto
 

@@ -31,7 +31,7 @@ Crea una cuenta **por preautorización** (no crea un usuario de Auth: eso exige 
 - Encola en `email_outbox` un aviso `kind = 'account_approved'` con `payload.asunto = 'COCOA creó tu cuenta'` y `payload.origen = 'preautorizacion'` (el envío lo hace otro proceso).
 - `audit_log`: `admin_create_account` (y `approve_account` si estaba pendiente).
 
-**Primer ingreso:** cuando la persona confirma su correo con el código, `private.aplicar_confirmacion` (03) busca una preautorización vigente para ese correo. Si existe y la cuenta **no tiene contraseña**, el perfil queda `habilitado` con el nombre dado, la preautorización se marca como usada y queda `preauthorized_first_login` en `audit_log`. Con contraseña no se habilita (regla anti «toma previa», igual que la del administrador). La promoción a administrador sigue siendo solo por `admin_emails`.
+**Primer ingreso:** cuando la persona confirma su correo con el código, `private.aplicar_confirmacion` (03) busca una preautorización vigente para ese correo. Si existe, el perfil queda `habilitado` con el nombre dado, la preautorización se marca como usada y queda `preauthorized_first_login` en `audit_log`. En esa misma operación se **anula la contraseña** de la cuenta (Supabase Auth le pone una temporal a toda cuenta creada con código), con `password_cleared_on_confirm` en `audit_log`: así nadie que haya registrado antes el correo con una contraseña suya conserva el acceso. Una cuenta creada ya confirmada con contraseña (desde el panel) no se habilita por esta vía. La promoción a administrador sigue siendo solo por `admin_emails`.
 
 ## `admin_revocar_preautorizacion(p_email text)` · 07 · CA-8.1
 
