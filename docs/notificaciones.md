@@ -1,7 +1,7 @@
 # Correos de avisos (CA-12.1 a CA-12.7)
 
 > Spec 02, épica 12 y decisión RC2-03. Última revisión: 13 dic 2026.
-> **Estado:** CA-12.1 a CA-12.4, CA-12.6 y CA-12.7 están hechos en la base y el script. **CA-12.5 está pendiente en el cliente** (ver el final).
+> **Estado:** CA-12.1 a CA-12.4, CA-12.6 y CA-12.7 están hechos en la base y el script; CA-12.5, en el cliente.
 > **Nunca** pegues el token, la contraseña SMTP ni otras claves en el repositorio, en un chat ni en el código.
 
 ## Cómo funciona
@@ -49,7 +49,7 @@ update public.email_outbox
 
 Un aviso al administrador también se omite si, cuando va a salir, el destinatario ya no es administrador habilitado (por ejemplo, después de `05b_admin_unico`). Los textos que escribe la persona (su nombre) van entre comillas «…» y sin `://`. Eso **reduce**, pero no evita del todo, que el cliente de correo convierta un texto en enlace: Gmail también enlaza `www.…` y algunos dominios sueltos.
 
-**Enlaces (CA-12.5):** el enlace completo es `SITE_URL` + ruta. Para que abra la pestaña pedida después de iniciar sesión, `/admin` tiene que mandar a `/entrar?volver=…` cuando no hay sesión. Ver «Pendiente en el cliente» al final.
+**Enlaces (CA-12.5):** el enlace completo es `SITE_URL` + ruta. Si se abre sin sesión, `/admin` manda a `/entrar?volver=/admin?pestana=…` (`RequiereSesion` envuelve a `SoloAdmin` en `client/src/rutas.tsx`). Al entrar con el código, la persona vuelve a esa pestaña; `rutaSegura` descarta cualquier «volver» que no sea una ruta interna.
 
 ## 1. Crear el token
 
@@ -130,12 +130,8 @@ Si la ejecución sale en rojo:
 
 ## Decisiones
 
-- **Excepción a AGENTS.md:** `mail_enqueue_reminders`, `mail_take_pending` y `mail_mark` son `SECURITY DEFINER` y no validan `auth.uid()` ni el rol, porque el script no tiene sesión de usuario. En su lugar exigen el token (`private.exigir_token_correo`) y tienen `search_path = ''`. Conviene registrar esta excepción en la spec o en AGENTS.md cuando el equipo la apruebe.
+- **Excepción a AGENTS.md:** `mail_enqueue_reminders`, `mail_take_pending` y `mail_mark` son `SECURITY DEFINER` y no validan `auth.uid()` ni el rol, porque el script no tiene sesión de usuario. En su lugar exigen el token (`private.exigir_token_correo`) y tienen `search_path = ''`. Quedó registrada como decisión RC2-05 en [la spec 02](specs/02-ajustes-cliente.md) y en AGENTS.md.
 - **Dependencia nueva `nodemailer`** (única en `dependencies`): Node no trae cliente SMTP y escribir uno propio sería más riesgoso. El workflow instala solo esta dependencia (`npm ci --omit=dev`).
 - **Tipografía del correo:** el título va en Inter/Arial y no en Archivo Black (excepción a DESIGN.md): los clientes de correo no cargan fuentes web. Los colores salen de `tokens.css`.
 - **Acciones de GitHub fijadas por SHA** (`actions/checkout`, `actions/setup-node`, etiqueta v4), porque el trabajo maneja `SMTP_PASS` y `MAIL_TOKEN`.
 - **Sin tipos de aviso nuevos:** el 04 redefine `email_outbox_kind_check`. Los avisos al administrador usan `request_submitted` y `account_pending` con `payload.aviso` = `nueva` o `recordatorio`.
-
-## Pendiente en el cliente (CA-12.5)
-
-Hoy `/admin` está protegido solo con `<SoloAdmin>` (`client/src/rutas.tsx`). Sin sesión, `SoloAdmin` manda a `/` con un aviso, **no** a `/entrar?volver=/admin?pestana=…`. `/entrar` ya sabe volver (`rutaSegura`) y `PaginaAdmin` ya lee `?pestana=`, pero falta que la guarda pida la sesión primero: por ejemplo, envolver `/admin` también en `<RequiereSesion>`, o que `SoloAdmin` redirija a `/entrar?volver=…` cuando no hay usuario. Es de Juanes (`paginas/admin` y `rutas.tsx`).

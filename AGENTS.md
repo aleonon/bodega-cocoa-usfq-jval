@@ -18,6 +18,7 @@ Antes de editar lee `DESIGN.md`, la spec vigente en `docs/specs/` y, si hace fal
 - Nunca: claves en el código ni en git. El cliente usa solo la clave pública (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`). No uses `service_role`.
 - Nunca: tablas en `public` sin RLS y sin `GRANT` explícito (desde 2026 Supabase ya no las expone solas).
 - Nunca: funciones `SECURITY DEFINER` sin `search_path = ''` ni sin validar `auth.uid()` y el rol dentro del cuerpo.
+  - Única excepción (RC2-05, `docs/specs/02-ajustes-cliente.md`): `mail_enqueue_reminders`, `mail_take_pending` y `mail_mark` del 06c las ejecuta `anon` desde el script de correos, sin sesión y sin `service_role`. Las protege un token aleatorio de 24 bytes cuyo sha256 vive en `private.mail_token`. Si se filtra, se pueden leer y marcar avisos de la cola: se rota fijando uno nuevo. No agregues otras sin una decisión nueva.
 - Nunca: confiar en `user_metadata` para permisos. Nadie cambia su propio `status` ni `user_type`.
 - Nunca: dependencias nuevas sin justificarlas en una línea.
 
