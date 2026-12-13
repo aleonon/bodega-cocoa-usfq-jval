@@ -1,9 +1,12 @@
-// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7) con la API simulada.
+// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7, CA-9.1 a CA-9.4) con la API simulada.
 // Se monta sola, sin props, como la importará la página de administración.
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as carrito from '../api/carrito';
+import * as catalogo from '../api/catalogo';
+import type { Producto } from '../api/catalogo';
 import * as cuenta from '../api/cuenta';
 import type { Perfil } from '../api/cuenta';
 import * as api from '../api/solicitudes';
@@ -14,11 +17,21 @@ import { PestanaSolicitudes } from '../paginas/admin/PestanaSolicitudes';
 // La barra cuenta el carrito (CA-7.1): sin salir a la red.
 vi.mock('../api/carrito', async (original) => {
   const real = await original<typeof import('../api/carrito')>();
-  return { ...real, contarCarrito: vi.fn(async () => null) };
+  return {
+    ...real,
+    contarCarrito: vi.fn(async () => null),
+    leerHorario: vi.fn(),
+  };
+});
+vi.mock('../api/catalogo', async (original) => {
+  const real = await original<typeof import('../api/catalogo')>();
+  return { ...real, listarProductos: vi.fn() };
 });
 vi.mock('../api/solicitudes', async (original) => {
   const real = await original<typeof import('../api/solicitudes')>();
-  return { ...real, listarSolicitudesAdmin: vi.fn(), aprobarSolicitud: vi.fn(), rechazarSolicitud: vi.fn() };
+  return {
+    ...real, listarSolicitudesAdmin: vi.fn(), aprobarSolicitud: vi.fn(), rechazarSolicitud: vi.fn(), editarSolicitud: vi.fn(),
+  };
 });
 vi.mock('../api/cuenta', async (original) => {
   const real = await original<typeof import('../api/cuenta')>();
@@ -44,12 +57,21 @@ const solicitud = (cambios: Partial<SolicitudAdmin> = {}): SolicitudAdmin => ({
   ...cambios,
 });
 const RECHAZADA = solicitud({ id: 41, estado: 'rechazada', motivoRechazo: 'Una unidad está en mantenimiento' });
+const producto = (id: number, nombre: string): Producto => ({
+  id, nombre, slug: `p-${id}`, categoria: 'Audio', marca: null, imagenUrl: null, unidades: 3,
+});
+const HORARIO = { intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null };
 
 beforeEach(() => {
   vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(perfil());
   vi.mocked(api.listarSolicitudesAdmin).mockReset().mockResolvedValue([RECHAZADA, solicitud()]);
   vi.mocked(api.aprobarSolicitud).mockReset();
   vi.mocked(api.rechazarSolicitud).mockReset();
+  vi.mocked(api.editarSolicitud).mockReset();
+  vi.mocked(carrito.leerHorario).mockReset().mockResolvedValue(HORARIO);
+  vi.mocked(catalogo.listarProductos).mockReset().mockResolvedValue([
+    producto(2, 'Tascam DR-40'), producto(3, 'Trípode'), producto(7, 'Micrófono Rode NTG'), producto(8, 'Grabadora Zoom H6'),
+  ]);
 });
 
 function montar() {
@@ -83,13 +105,13 @@ describe('CA-4.1 · lista y estados de la pestaña', () => {
     expect(within(t).queryByRole('button')).toBeNull();
   });
 
-  it('CA-4.4: no hay campos para editar ítems ni fechas; solo «Aprobar» y «Rechazar»', async () => {
+  it('CA-9.1 (reemplaza CA-4.4): sin abrir «Editar» no hay campos; la pendiente ofrece «Aprobar», «Rechazar» y «Editar»', async () => {
     montar();
     const t = await tarjeta(42);
     expect(within(t).queryAllByRole('textbox')).toHaveLength(0);
     expect(within(t).queryAllByRole('spinbutton')).toHaveLength(0);
     expect(within(t).queryAllByRole('combobox')).toHaveLength(0);
-    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Aprobar', 'Rechazar']);
+    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Aprobar', 'Rechazar', 'Editar']);
   });
 
   it('cargando, vacío y error con «Reintentar»', async () => {
@@ -258,7 +280,9 @@ describe('hallazgos de la revisión: recarga, errores del rechazo y foco', () =>
     expect(await screen.findByText('Solicitud #42 aprobada.')).toBeInTheDocument();
     const aprobada = await tarjeta(42);
     expect(within(aprobada).getByText('Aprobada')).toBeInTheDocument();
-    expect(within(aprobada).queryByRole('button')).toBeNull();
+    // Una aprobada solo ofrece «Editar» (CA-9.1), bloqueado hasta que llegue la lista.
+    expect(within(aprobada).getAllByRole('button').map((b) => b.textContent)).toEqual(['Editar']);
+    expect(within(aprobada).getByRole('button', { name: 'Editar' })).toBeDisabled();
     // Mientras llega la lista, las demás tarjetas siguen bloqueadas.
     expect(within(await tarjeta(43)).getByRole('button', { name: 'Aprobar' })).toBeDisabled();
   });
@@ -356,5 +380,226 @@ describe('hallazgos de la revisión: recarga, errores del rechazo y foco', () =>
     await usuario.click(within(t).getByRole('button', { name: 'Confirmar rechazo' }));
     expect(api.rechazarSolicitud).toHaveBeenCalledWith(42, 'La grabadora está en mantenimiento');
     expect(await screen.findByText('Solicitud #42 rechazada. Sus unidades quedan libres.')).toBeInTheDocument();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// CA-9.1 a CA-9.4 · editar fechas e ítems (RC2-01)
+// ---------------------------------------------------------------------------
+async function abrirEditor(usuario: ReturnType<typeof userEvent.setup>, id = 42) {
+  const t = await tarjeta(id);
+  await usuario.click(within(t).getByRole('button', { name: 'Editar' }));
+  const form = await within(t).findByRole('form', { name: `Editar la solicitud #${id}` });
+  return { t, form };
+}
+const linea = (form: HTMLElement, nombre: string) =>
+  within(within(form).getByRole('list', { name: /en edición/ })).getByText(nombre).closest('li') as HTMLElement;
+
+describe('CA-9.1 · editar en la misma tarjeta', () => {
+  it('abre el formulario dentro de la tarjeta (sin modal) con las fechas y equipos actuales', async () => {
+    const usuario = userEvent.setup();
+    montar();
+    const { t, form } = await abrirEditor(usuario);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(t).toContainElement(form);
+    expect(within(form).getByRole('heading', { name: 'Editar la solicitud #42' })).toHaveFocus();
+    expect(within(form).getByLabelText('Retiro: fecha')).toHaveValue('2099-01-10');
+    expect(within(form).getByLabelText('Retiro: hora')).toHaveValue('10:00');
+    expect(within(form).getByLabelText('Devolución: fecha')).toHaveValue('2099-01-10');
+    expect(within(form).getByLabelText('Devolución: hora')).toHaveValue('12:00');
+    expect(within(linea(form, 'Tascam DR-40')).getByText('2')).toBeInTheDocument();
+    expect(within(linea(form, 'Trípode')).getByText('1')).toBeInTheDocument();
+    // Mientras está abierto no se ofrecen «Aprobar» ni «Rechazar».
+    expect(within(t).queryByRole('button', { name: 'Aprobar' })).toBeNull();
+  });
+
+  it('+, −, «Quitar» y el buscador cambian la lista; «Guardar cambios» envía todo y muestra «Solicitud actualizada.»', async () => {
+    let terminar!: () => void;
+    vi.mocked(api.editarSolicitud).mockReturnValue(new Promise((r) => {
+      terminar = () => r({
+        estado: 'pendiente', inicio: '2099-01-11T19:00:00Z', fin: '2099-01-11T21:30:00Z',
+        items: [{ productoId: 2, nombre: 'Tascam DR-40', cantidad: 3 }, { productoId: 7, nombre: 'Micrófono Rode NTG', cantidad: 1 }],
+      });
+    }));
+    const usuario = userEvent.setup();
+    montar();
+    const { t, form } = await abrirEditor(usuario);
+
+    await usuario.clear(within(form).getByLabelText('Retiro: fecha'));
+    await usuario.type(within(form).getByLabelText('Retiro: fecha'), '2099-01-11');
+    await usuario.selectOptions(within(form).getByLabelText('Retiro: hora'), '14:00');
+    await usuario.clear(within(form).getByLabelText('Devolución: fecha'));
+    await usuario.type(within(form).getByLabelText('Devolución: fecha'), '2099-01-11');
+    await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '16:30');
+
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Tascam DR-40' }));
+    expect(within(linea(form, 'Tascam DR-40')).getByText('3')).toBeInTheDocument();
+    // «−» no baja de 1.
+    const menos = within(linea(form, 'Trípode')).getByRole('button', { name: 'Quitar una unidad de Trípode' });
+    expect(menos).toHaveAttribute('aria-disabled', 'true');
+    await usuario.click(within(form).getByRole('button', { name: 'Quitar Trípode de la solicitud' }));
+    expect(within(form).queryByText('Trípode')).toBeNull();
+
+    // Buscador: ignora tildes y mayúsculas; no ofrece lo que ya está en la lista.
+    await usuario.type(within(form).getByLabelText('Agregar un equipo'), 'MICROFONO');
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar Micrófono Rode NTG' }));
+    expect(linea(form, 'Micrófono Rode NTG')).toBeInTheDocument();
+    await usuario.type(within(form).getByLabelText('Agregar un equipo'), 'tascam');
+    expect(within(form).getByText(/No encontramos equipos con ese nombre/)).toBeInTheDocument();
+
+    await usuario.type(within(form).getByLabelText('Motivo del cambio (opcional)'), 'Pedido del docente');
+    await usuario.dblClick(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    expect(api.editarSolicitud).toHaveBeenCalledTimes(1);
+    expect(api.editarSolicitud).toHaveBeenCalledWith(42, {
+      inicio: '2099-01-11T14:00:00-05:00', fin: '2099-01-11T16:30:00-05:00', motivo: 'Pedido del docente',
+      items: [{ productoId: 2, cantidad: 3 }, { productoId: 7, cantidad: 1 }],
+    });
+    // Mientras espera: botones deshabilitados.
+    expect(within(form).getByRole('button', { name: 'Guardando…' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Cancelar' })).toBeDisabled();
+    expect(within(linea(form, 'Tascam DR-40')).getByRole('button', { name: 'Agregar una unidad de Tascam DR-40' }))
+      .toHaveAttribute('aria-disabled', 'true');
+
+    vi.mocked(api.listarSolicitudesAdmin).mockReturnValue(new Promise(() => {})); // la recarga no termina
+    await act(async () => terminar());
+    const aviso = (await screen.findByText('Solicitud actualizada.')).closest('[role]')!;
+    expect(aviso).toHaveAttribute('role', 'status');
+    await waitFor(() => expect(aviso).toHaveFocus());
+    // La tarjeta refleja los cambios aunque la recarga no haya llegado.
+    expect(within(t).queryByRole('form')).toBeNull();
+    expect(within(t).getByText(/Retiro: .* · 14:00/)).toBeInTheDocument();
+    expect(within(t).getByText(/Devolución: .* · 16:30/)).toBeInTheDocument();
+    expect(within(t).getByText('Tascam DR-40 · 3 unidades')).toBeInTheDocument();
+    expect(within(t).getByText('Micrófono Rode NTG · 1 unidad')).toBeInTheDocument();
+    expect(within(t).queryByText(/Trípode/)).toBeNull();
+  });
+
+  it('una aprobada también se edita y sigue «Aprobada»', async () => {
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValue([solicitud({ estado: 'aprobada' })]);
+    vi.mocked(api.editarSolicitud).mockResolvedValue({
+      estado: 'aprobada', inicio: '2099-01-10T15:00:00Z', fin: '2099-01-10T17:00:00Z',
+      items: [{ productoId: 2, nombre: 'Tascam DR-40', cantidad: 1 }, { productoId: 3, nombre: 'Trípode', cantidad: 1 }],
+    });
+    const usuario = userEvent.setup();
+    montar();
+    await usuario.click(await screen.findByRole('button', { name: /^Todas/ }));
+    const t = await tarjeta(42);
+    expect(within(t).getAllByRole('button').map((b) => b.textContent)).toEqual(['Editar']);
+    const { form } = await abrirEditor(usuario);
+    await usuario.click(within(form).getByRole('button', { name: 'Quitar una unidad de Tascam DR-40' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    expect(await screen.findByText('Solicitud actualizada.')).toBeInTheDocument();
+    expect(within(await tarjeta(42)).getByText('Aprobada')).toBeInTheDocument();
+  });
+
+  it('rechazada, vencida u otro estado no ofrecen «Editar»', async () => {
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValue([
+      RECHAZADA, solicitud({ id: 44, estado: 'vencida' }), solicitud({ id: 45, estado: 'en_prestamo' }),
+    ]);
+    const usuario = userEvent.setup();
+    montar();
+    await usuario.click(await screen.findByRole('button', { name: /^Todas/ }));
+    for (const id of [41, 44, 45]) expect(within(await tarjeta(id)).queryByRole('button', { name: 'Editar' })).toBeNull();
+  });
+
+  it('«Cancelar» y Esc cierran sin guardar y devuelven el foco a «Editar»', async () => {
+    const usuario = userEvent.setup();
+    montar();
+    const { t, form } = await abrirEditor(usuario);
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Tascam DR-40' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Cancelar' }));
+    expect(within(t).queryByRole('form')).toBeNull();
+    expect(within(t).getByRole('button', { name: 'Editar' })).toHaveFocus();
+    expect(within(t).getByText('Tascam DR-40 · 2 unidades')).toBeInTheDocument();
+    await usuario.click(within(t).getByRole('button', { name: 'Editar' }));
+    await within(t).findByRole('form');
+    await usuario.keyboard('{Escape}');
+    expect(within(t).queryByRole('form')).toBeNull();
+    expect(within(t).getByRole('button', { name: 'Editar' })).toHaveFocus();
+    expect(api.editarSolicitud).not.toHaveBeenCalled();
+  });
+});
+
+describe('CA-9.2 · errores junto al ítem o a las fechas', () => {
+  it('si un equipo no cabe, el mensaje aparece junto a ese ítem y el formulario conserva lo escrito', async () => {
+    vi.mocked(api.editarSolicitud).mockRejectedValue(new api.ErrorSolicitudes(
+      'Ese equipo ya no está disponible en esas fechas. Equipo: Trípode.', 3));
+    const usuario = userEvent.setup();
+    montar();
+    const { t, form } = await abrirEditor(usuario);
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Trípode' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    const error = await within(linea(form, 'Trípode')).findByRole('alert');
+    expect(error).toHaveTextContent('Ese equipo ya no está disponible en esas fechas. Equipo: Trípode.');
+    expect(within(linea(form, 'Tascam DR-40')).queryByRole('alert')).toBeNull();
+    expect(within(linea(form, 'Trípode')).getByText('2')).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'Guardar cambios' })).toBeEnabled();
+    // Nada cambió en la tarjeta.
+    expect(within(t).getByText('Trípode · 1 unidad')).toBeInTheDocument();
+    expect(screen.queryByText('Solicitud actualizada.')).toBeNull();
+  });
+
+  it('un error de horario aparece bajo las fechas', async () => {
+    vi.mocked(api.editarSolicitud).mockRejectedValue(new api.ErrorSolicitudes('Los retiros son de 08:30 a 17:00 (hora de Ecuador).'));
+    const usuario = userEvent.setup();
+    montar();
+    const { form } = await abrirEditor(usuario);
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Trípode' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    const grupo = within(form).getByRole('group', { name: 'Fechas de retiro y devolución' });
+    expect(await within(grupo).findByRole('alert')).toHaveTextContent('Los retiros son de 08:30 a 17:00');
+    await waitFor(() => expect(within(form).getByLabelText('Retiro: fecha')).toHaveFocus());
+  });
+
+  it('valida en el cliente sin llamar a la base: fin antes del inicio y lista vacía', async () => {
+    const usuario = userEvent.setup();
+    montar();
+    const { form } = await abrirEditor(usuario);
+    await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '09:00');
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    expect(await within(form).findByText('La fecha de fin debe ser posterior a la de inicio.')).toBeInTheDocument();
+    await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '12:00');
+    await usuario.click(within(form).getByRole('button', { name: 'Quitar Tascam DR-40 de la solicitud' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Quitar Trípode de la solicitud' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    expect(await within(form).findByText('Agrega al menos un equipo a la solicitud.')).toBeInTheDocument();
+    expect(api.editarSolicitud).not.toHaveBeenCalled();
+  });
+
+  it('CA-9.4: si la solicitud ya no se puede editar, se cierra el formulario, se avisa y se recarga', async () => {
+    vi.mocked(api.editarSolicitud).mockRejectedValue(new api.ErrorSolicitudes('Esta solicitud ya no se puede editar.'));
+    const usuario = userEvent.setup();
+    montar();
+    const { t, form } = await abrirEditor(usuario);
+    vi.mocked(api.listarSolicitudesAdmin).mockClear();
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Trípode' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    const alerta = await screen.findByText('Esta solicitud ya no se puede editar.');
+    expect(alerta.closest('[role]')).toHaveAttribute('role', 'alert');
+    expect(within(t).queryByRole('form')).toBeNull();
+    await waitFor(() => expect(api.listarSolicitudesAdmin).toHaveBeenCalledTimes(1));
+  });
+
+  it('si no cargan los horarios o el catálogo, se ofrece «Reintentar»', async () => {
+    vi.mocked(carrito.leerHorario).mockRejectedValueOnce(new carrito.ErrorCarrito('No pudimos cargar los horarios. Inténtalo de nuevo.'));
+    const usuario = userEvent.setup();
+    montar();
+    const t = await tarjeta(42);
+    await usuario.click(within(t).getByRole('button', { name: 'Editar' }));
+    expect(await within(t).findByRole('alert')).toHaveTextContent('No pudimos cargar los horarios. Inténtalo de nuevo.');
+    await usuario.click(within(t).getByRole('button', { name: 'Reintentar' }));
+    expect(await within(t).findByRole('form', { name: 'Editar la solicitud #42' })).toBeInTheDocument();
+  });
+
+  it('mientras guarda, las demás tarjetas no aceptan acciones', async () => {
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValue([solicitud(), solicitud({ id: 43 })]);
+    vi.mocked(api.editarSolicitud).mockReturnValue(new Promise(() => {}));
+    const usuario = userEvent.setup();
+    montar();
+    const { form } = await abrirEditor(usuario);
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Trípode' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    const otra = await tarjeta(43);
+    for (const nombre of ['Aprobar', 'Rechazar', 'Editar']) expect(within(otra).getByRole('button', { name: nombre })).toBeDisabled();
   });
 });

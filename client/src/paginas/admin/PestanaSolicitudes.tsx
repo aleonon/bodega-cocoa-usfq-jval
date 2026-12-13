@@ -1,9 +1,11 @@
-// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7). Sin props: la página de
-// administración solo la importa. Solo lectura salvo «Aprobar» y «Rechazar» la solicitud
-// COMPLETA (CA-4.4: no se editan ítems ni fechas). Toda regla la valida la base.
+// Pestaña «Solicitudes» de /admin (CA-4.1 a CA-4.5, CA-4.7, CA-9.1 a CA-9.4). Sin props: la
+// página de administración solo la importa. «Aprobar» y «Rechazar» actúan sobre la solicitud
+// completa; «Editar» (RC2-01, reemplaza CA-4.4) cambia fechas e ítems de una pendiente o
+// aprobada dentro de la misma tarjeta. Toda regla la valida la base.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
-  aprobarSolicitud, ErrorSolicitudes, listarSolicitudesAdmin, rechazarSolicitud, type EstadoSolicitud, type SolicitudAdmin,
+  aprobarSolicitud, editarSolicitud, ErrorSolicitudes, listarSolicitudesAdmin, rechazarSolicitud,
+  type CambiosSolicitud, type EstadoSolicitud, type SolicitudAdmin,
 } from '../../api/solicitudes';
 import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
@@ -17,16 +19,21 @@ import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
 import { useSesion } from '../../estado/Sesion';
 import { fechaCompleta, fechaHora } from '../../utils/fechas';
 import { caracteresVisibles } from '../../utils/texto';
+import { EditorSolicitud } from './EditorSolicitud';
 
 const MENSAJE_VENCIDA = 'Esta solicitud venció porque su fecha de inicio ya pasó.';
 const MOTIVO_MIN = 5;
 const MOTIVO_MAX = 500;
 const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
+const MENSAJE_EDITADA = 'Solicitud actualizada.';
+// edit_request responde esto si la solicitud cambió de estado (CA-9.4): se cierra el formulario.
+const NO_EDITABLE = 'Esta solicitud ya no se puede editar.';
 
 type Filtro = 'pendientes' | 'todas';
 type Carga = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo' };
 type Resultado = { tono: 'exito' | 'advertencia' | 'error'; id: number; texto: string };
-type Abierta = { id: number; accion: 'aprobar' | 'rechazar' } | null;
+type Accion = 'aprobar' | 'rechazar' | 'editar';
+type Abierta = { id: number; accion: Accion } | null;
 type Hecho = { resultado: Resultado; estado: EstadoSolicitud; motivo?: string };
 
 const mensajeDe = (e: unknown) => (e instanceof ErrorSolicitudes ? e.message : MENSAJE_GENERICO);
@@ -34,6 +41,7 @@ const esEstado = (e: string): e is EstadoInsignia => Object.hasOwn(ESTADOS, e);
 /** Caracteres como los cuenta la base (char_length), no unidades UTF-16. */
 const largo = (texto: string) => [...texto].length;
 const unidades = (n: number) => `${n} ${n === 1 ? 'unidad' : 'unidades'}`;
+const esEditable = (e: EstadoSolicitud) => e === 'pendiente' || e === 'aprobada';
 
 export function PestanaSolicitudes() {
   const { esAdmin, cargando } = useSesion();
@@ -127,6 +135,39 @@ function BandejaSolicitudes() {
     };
   });
 
+  /**
+   * CA-9.1: guarda la edición. Si la base la rechaza, el error vuelve al formulario para
+   * mostrarse junto al equipo o a las fechas (CA-9.2); si la solicitud ya no es editable
+   * (CA-9.4), se cierra el formulario y se avisa arriba.
+   */
+  async function editar(id: number, cambios: CambiosSolicitud): Promise<void> {
+    if (enCurso.current) return;
+    enCurso.current = true;
+    setOcupado(id);
+    setResultado(null);
+    let fallo: unknown = null;
+    try {
+      const r = await editarSolicitud(id, cambios);
+      // La tarjeta refleja los cambios al instante, aunque la recarga tarde o falle.
+      setLista((l) => l.map((s) => (s.id === id ? { ...s, ...r } : s)));
+      setAbierta(null);
+      setResultado({ tono: 'exito', id, texto: MENSAJE_EDITADA });
+    } catch (e) {
+      fallo = e;
+      if (mensajeDe(e) === NO_EDITABLE) {
+        setAbierta(null);
+        setResultado({ tono: 'error', id, texto: NO_EDITABLE });
+      }
+    }
+    try {
+      if (!fallo || mensajeDe(fallo) === NO_EDITABLE) await cargar(true);
+    } finally {
+      enCurso.current = false;
+      setOcupado(null);
+    }
+    if (fallo && mensajeDe(fallo) !== NO_EDITABLE) throw fallo;
+  }
+
   const pendientes = lista.filter((s) => s.estado === 'pendiente');
   const visibles = filtro === 'pendientes' ? pendientes : lista;
 
@@ -173,7 +214,8 @@ function BandejaSolicitudes() {
               onAbrir={(accion) => { setAbierta({ id: s.id, accion }); setResultado(null); }}
               onCerrar={() => setAbierta(null)}
               onAprobar={() => void aprobar(s.id)}
-              onRechazar={(motivo) => void rechazar(s.id, motivo)} />
+              onRechazar={(motivo) => void rechazar(s.id, motivo)}
+              onEditar={(cambios) => editar(s.id, cambios)} />
           ))}
         </ul>
       )}
@@ -183,25 +225,29 @@ function BandejaSolicitudes() {
 
 type PropsTarjeta = {
   solicitud: SolicitudAdmin;
-  abierta: 'aprobar' | 'rechazar' | null;
+  abierta: Accion | null;
   /** Esta tarjeta tiene una acción en curso. */
   ocupada: boolean;
   /** Hay una acción en curso en cualquier tarjeta. */
   bloqueada: boolean;
-  onAbrir: (accion: 'aprobar' | 'rechazar') => void;
+  onAbrir: (accion: Accion) => void;
   onCerrar: () => void;
   onAprobar: () => void;
   onRechazar: (motivo: string) => void;
+  onEditar: (cambios: CambiosSolicitud) => Promise<void>;
 };
 
-/** Una solicitud: solo lectura (CA-4.4) y, si está pendiente, «Aprobar» o «Rechazar» con confirmación. */
-function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCerrar, onAprobar, onRechazar }: PropsTarjeta) {
+/**
+ * Una solicitud. Si está pendiente: «Aprobar» o «Rechazar» con confirmación. Si está
+ * pendiente o aprobada: «Editar» (CA-9.1) abre el formulario en la misma tarjeta.
+ */
+function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCerrar, onAprobar, onRechazar, onEditar }: PropsTarjeta) {
   const id = useId();
   const [motivo, setMotivo] = useState('');
   const [errorMotivo, setErrorMotivo] = useState<string | null>(null);
   // Boton no reenvía ref: el foco vuelve buscando el botón dentro de su contenedor.
   const botones = useRef<HTMLDivElement>(null);
-  const volverA = useRef<'aprobar' | 'rechazar' | null>(null);
+  const volverA = useRef<Accion | null>(null);
   const confirmacion = useRef<HTMLParagraphElement>(null);
   const campoMotivo = useRef<HTMLTextAreaElement>(null);
   const idTitulo = `${id}-titulo`;
@@ -211,8 +257,7 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
     if (abierta === 'aprobar') confirmacion.current?.focus();
     else if (abierta === 'rechazar') campoMotivo.current?.focus();
     else if (volverA.current) {
-      const indice = volverA.current === 'aprobar' ? 0 : 1;
-      botones.current?.querySelectorAll('button')[indice]?.focus();
+      botones.current?.querySelector<HTMLButtonElement>(`[data-accion="${volverA.current}"]`)?.focus();
       volverA.current = null;
     }
   }, [abierta]);
@@ -271,13 +316,25 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
           Enviada el {fechaCompleta(s.creadaEn)}{s.resueltaEn ? ` · Resuelta el ${fechaCompleta(s.resueltaEn)}` : ''}
         </p>
 
-        {s.estado === 'pendiente' && abierta === null && (
+        {esEditable(s.estado) && abierta === null && (
           <div ref={botones} className={formulario.acciones}>
-            <Boton disabled={bloqueada} onClick={() => onAbrir('aprobar')}>Aprobar</Boton>
-            <Boton variante="secundario" disabled={bloqueada} onClick={() => onAbrir('rechazar')}>
-              Rechazar
+            {s.estado === 'pendiente' && (
+              <>
+                <Boton data-accion="aprobar" disabled={bloqueada} onClick={() => onAbrir('aprobar')}>Aprobar</Boton>
+                <Boton data-accion="rechazar" variante="secundario" disabled={bloqueada} onClick={() => onAbrir('rechazar')}>
+                  Rechazar
+                </Boton>
+              </>
+            )}
+            <Boton data-accion="editar" variante="secundario" disabled={bloqueada} onClick={() => onAbrir('editar')}>
+              Editar
             </Boton>
           </div>
+        )}
+
+        {esEditable(s.estado) && abierta === 'editar' && (
+          <EditorSolicitud solicitud={s} ocupada={ocupada} bloqueada={bloqueada} onGuardar={onEditar}
+            onCancelar={() => { volverA.current = 'editar'; onCerrar(); }} />
         )}
 
         {s.estado === 'pendiente' && abierta === 'aprobar' && (
@@ -285,7 +342,7 @@ function TarjetaAdmin({ solicitud: s, abierta, ocupada, bloqueada, onAbrir, onCe
             <p id={`${id}-confirmar`} ref={confirmacion} tabIndex={-1} className={formulario.subtitulo}>
               ¿Aprobar la solicitud #{s.id} completa?
             </p>
-            <p className={formulario.ayuda}>Se aprueban todos sus equipos con estas fechas. No se pueden editar.</p>
+            <p className={formulario.ayuda}>Se aprueban todos sus equipos con estas fechas.</p>
             <div className={formulario.acciones}>
               <Boton cargando={ocupada} textoCargando="Aprobando…" disabled={bloqueada && !ocupada}
                 onClick={() => { confirmacion.current?.focus(); onAprobar(); }}>
