@@ -1,6 +1,6 @@
 # API de cuentas para la interfaz
 
-> Funciones de la base para gestionar cuentas desde el panel del administrador. Scripts: [`03_cuentas.sql`](../supabase/sql/03_cuentas.sql) y [`07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql). En el cliente, **solo** [`client/src/api/cuentasAdmin.ts`](../client/src/api/cuentasAdmin.ts) las llama.
+> Funciones de la base para gestionar cuentas desde el panel del administrador. Scripts: [`03_cuentas.sql`](../supabase/sql/03_cuentas.sql), [`07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql) y [`07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). En el cliente, **solo** [`client/src/api/cuentasAdmin.ts`](../client/src/api/cuentasAdmin.ts) las llama.
 > Todas son `SECURITY DEFINER` con `search_path = ''`, validan **dentro** que quien llama sea administrador habilitado (`auth.uid()`), dejan fila en `audit_log` y no se pueden ejecutar sin sesión (`REVOKE` a `public` y `anon`). Actualizado: 12 dic 2026.
 
 ## Lecturas (RLS)
@@ -9,6 +9,7 @@
 | --- | --- | --- |
 | `profiles` | Cada persona su fila; el administrador, todas | `id, email, full_name, user_type, status, rejection_reason, created_at` |
 | `preauthorized_emails` | Solo el administrador | `email, full_name, created_at` (filtrando `used_at is null` y `revoked_at is null`) |
+| `account_ratings`, `account_sanctions` | Solo el administrador (la persona evaluada **no** ve nada) | La interfaz no las lee directo: usa `admin_historial_cuenta` y `admin_promedios_calificacion` |
 
 Nadie escribe estas tablas directamente: solo por las funciones de abajo (y el trigger de confirmación del correo).
 
@@ -18,7 +19,19 @@ Nadie escribe estas tablas directamente: solo por las funciones de abajo (y el t
 
 ## `reject_account(p_id uuid, p_reason text)` · 03
 
-`pendiente` → `rechazado` con motivo de 5 a 500 caracteres (CA-1.6). Encola `account_rejected`.
+`pendiente` → `rechazado` con motivo de 5 a 500 caracteres (CA-1.6). Encola `account_rejected`. El mínimo cuenta solo caracteres **visibles** (`private.caracteres_visibles`, CA-8.6).
+
+## `disable_account(p_id uuid, p_reason text)` · 03 · «Bloquear» (CA-8.4)
+
+`habilitado` → `deshabilitado` («Bloqueada» en la interfaz) con motivo de 5 a 500 caracteres. Desde el 12 dic 2026 el mínimo cuenta solo caracteres **visibles** (`private.caracteres_visibles`): un motivo de solo tabuladores, saltos de línea o espacios invisibles se rechaza con «Escribe un motivo de al menos 5 caracteres.» (CA-8.6). La persona ve el motivo al ingresar. Una cuenta bloqueada no puede agregar al carrito ni enviar solicitudes (`private.exigir_habilitado`, 04), y sus solicitudes pendientes no se pueden aprobar (`approve_request`, 04). Firma y retorno sin cambios. Encola `account_disabled`.
+
+## `enable_account(p_id uuid)` · 03 · «Desbloquear» (CA-8.4)
+
+`deshabilitado` | `rechazado` → `habilitado`. No lleva motivo. Encola `account_approved`.
+
+## `private.caracteres_visibles(p_texto text) returns integer` · 03 · CA-8.6
+
+Cuenta los caracteres visibles: quita espacios, controles y caracteres invisibles (de ancho cero, de formato o de relleno). La usan `reject_account`, `disable_account` y 07b. El cliente no la ejecuta; su equivalente es `caracteresVisibles` en [`client/src/utils/texto.ts`](../client/src/utils/texto.ts). `reject_request` (04) conserva su propia copia de la misma lista.
 
 ## `admin_crear_cuenta(p_email text, p_nombre text)` · 07 · CA-8.1
 
@@ -37,6 +50,36 @@ Crea una cuenta **por preautorización** (no crea un usuario de Auth: eso exige 
 
 Quita una preautorización que **todavía espera su primer ingreso**. Si luego la persona entra, su cuenta queda `pendiente` como cualquier otra. `audit_log`: `admin_revoke_preauthorization`. Se puede volver a crear la cuenta para ese correo después.
 
+## Calificaciones, multas y sanciones · 07b · CA-8.2, CA-8.3
+
+Ninguna cambia el estado de la cuenta ni bloquea reservas: para eso está `disable_account`. No se puede calificar ni sancionar la propia cuenta.
+
+### `admin_calificar_cuenta(p_id uuid, p_estrellas integer, p_observacion text default null, p_motivos text[] default '{}') returns bigint`
+
+- **Estrellas:** de 1 a 5.
+- **Observación:** opcional; `null` o `''` = solo estrellas. Si se escribe, de 5 a 500 caracteres **visibles**: una de solo espacios o tabuladores se rechaza (CA-8.6).
+- **Motivos rápidos:** subconjunto de `retraso`, `dano`, `accesorio_faltante`, `incumplimiento_normas`, `trato`. Se guardan sin repetir.
+- Devuelve el id de la calificación. `audit_log`: `rate_account`.
+
+### `admin_registrar_sancion(p_id uuid, p_tipo text, p_descripcion text, p_monto numeric default null) returns bigint`
+
+- **Tipo:** `multa` o `sancion`.
+- **Descripción:** obligatoria, de 5 a 500 caracteres visibles.
+- **Monto:** opcional, en USD, no negativo; se redondea a 2 decimales.
+- Nace `vigente`. `audit_log`: `register_sanction`.
+
+### `admin_cumplir_sancion(p_sancion bigint)`
+
+`vigente` → `cumplida`, con quién y cuándo. `audit_log`: `resolve_sanction`.
+
+### `admin_historial_cuenta(p_id uuid) returns jsonb`
+
+`{"calificaciones": [{id, estrellas, observacion, motivos, autor, fecha}], "sanciones": [{id, tipo, descripcion, monto_usd, estado, autor, fecha, cumplida_por, cumplida_el}]}`, de lo más reciente a lo más antiguo. `autor` es el nombre del administrador. Es una lectura: no deja `audit_log`.
+
+### `admin_promedios_calificacion() returns table (profile_id uuid, promedio numeric, total integer)`
+
+Promedio (1 decimal) y número de calificaciones por cuenta. Las cuentas sin calificar no aparecen: la interfaz muestra «Sin calificar».
+
 ## Errores (en español, se muestran tal cual)
 
 | Función | Código | Mensaje |
@@ -48,6 +91,11 @@ Quita una preautorización que **todavía espera su primer ingreso**. Si luego l
 | `admin_crear_cuenta` | `22023` | «Ese correo ya está preautorizado y espera su primer ingreso.» |
 | `admin_crear_cuenta` | `22023` | «Ese correo ya tiene una cuenta habilitada.» · «Ese correo ya tiene una cuenta rechazada.» / «… deshabilitada. Revísala en la lista de cuentas.» |
 | `admin_revocar_preautorizacion` | `P0002` | «No hay una preautorización pendiente para ese correo.» |
+| `disable_account`, `reject_account` | `22023` | «Escribe un motivo de al menos 5 caracteres.» · «El motivo no puede pasar de 500 caracteres.» |
+| `admin_calificar_cuenta` | `22023` | «Elige de 1 a 5 estrellas.» · «Escribe una observación de al menos 5 caracteres o déjala vacía.» · «La observación no puede pasar de 500 caracteres.» · «Hay un motivo rápido que no existe.» |
+| `admin_registrar_sancion` | `22023` | «Elige si es una multa o una sanción.» · «Escribe una descripción de al menos 5 caracteres.» · «La descripción no puede pasar de 500 caracteres.» · «El monto no puede ser negativo.» · «El monto es demasiado alto.» |
+| `admin_cumplir_sancion` | `22023` / `P0002` | «Esa sanción ya estaba marcada como cumplida.» / «No encontramos esa sanción.» |
+| calificar y sancionar | `42501` / `P0002` | «No puedes calificar tu propia cuenta.» · «No puedes sancionar tu propia cuenta.» / «No encontramos esa cuenta.» |
 
 ## Ejemplo con supabase-js
 
@@ -67,4 +115,10 @@ const { data: espera } = await supabase
   .order('created_at');
 
 await supabase.rpc('admin_revocar_preautorizacion', { p_email: 'nombre@estud.usfq.edu.ec' });
+
+await supabase.rpc('admin_calificar_cuenta', { p_id: idCuenta, p_estrellas: 4, p_observacion: 'Retraso. Devolvió todo.', p_motivos: ['retraso'] });
+await supabase.rpc('admin_registrar_sancion', { p_id: idCuenta, p_tipo: 'multa', p_descripcion: 'Lente rayado', p_monto: 12.5 });
+const { data: historial } = await supabase.rpc('admin_historial_cuenta', { p_id: idCuenta });
+await supabase.rpc('disable_account', { p_id: idCuenta, p_reason: 'Equipo no devuelto' }); // bloquear
+await supabase.rpc('enable_account', { p_id: idCuenta });                                 // desbloquear
 ```

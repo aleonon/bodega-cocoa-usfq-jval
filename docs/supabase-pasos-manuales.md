@@ -17,8 +17,9 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 7. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql): el administrador edita fechas y equipos de una solicitud (ver el paso 5d). Va **después** del 04.
 8. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql): entrega con checklist y devolución (ver el paso 5e). Va **después** del 04.
 9. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
+10. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql): calificaciones, multas y sanciones (ver el paso 5f). Va **después** del 03.
 
-El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existen `06c`, `07b` ni `07c` en el repositorio: cuando lleguen, se pegan en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05).
+El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existen `06c` ni `07c` en el repositorio: cuando lleguen, se pegan en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05).
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -241,6 +242,22 @@ Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06b (las f
 | Tras entregar una solicitud en /admin: `select status, delivered_by is not null as quien, delivered_at from public.requests where id = <id>;` | `en_prestamo`, `true` y la hora de la entrega |
 | Y: `select action, details->>'antes_del_inicio' from public.audit_log where action = 'request_delivered' order by id desc limit 1;` | Una fila; `true` si se entregó antes del inicio de la ventana |
 | Tras registrar la devolución: `select count(*) from public.asset_reservations where request_id = <id> and active;` | `0` (las unidades quedaron libres) |
+
+## 5f. Pegar en Supabase: calificaciones, multas y bloqueo (CA-8.2 a CA-8.6, 12 dic 2026)
+
+En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
+
+1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Agrega `private.caracteres_visibles` y hace que `disable_account` («Bloquear») y `reject_account` cuenten solo caracteres visibles en el motivo. Sin cambios de firma. Es idempotente: no borra datos.
+2. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). Crea `account_ratings`, `account_sanctions` y las funciones `admin_calificar_cuenta`, `admin_registrar_sancion`, `admin_cumplir_sancion`, `admin_historial_cuenta` y `admin_promedios_calificacion`. Es idempotente. Si falla con «Falta 03_cuentas.sql…», pega primero el 03.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select to_regclass('public.account_ratings'), to_regclass('public.account_sanctions');` | Los dos nombres (no `null`) |
+| `select private.caracteres_visibles(E'\t\t\t\t\t');` | `0` |
+| `select has_function_privilege('anon', 'public.admin_calificar_cuenta(uuid, integer, text, text[])', 'execute');` | `false` |
+| `select relrowsecurity from pg_class where relname in ('account_ratings', 'account_sanctions');` | `true` y `true` |
 
 ## 6. Envío de correos
 
