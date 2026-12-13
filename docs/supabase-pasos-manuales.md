@@ -16,10 +16,11 @@ Ruta: **SQL Editor → New query**. Pega cada archivo completo y pulsa **Run**, 
 6. [`supabase/sql/05_admin_unico.sql`](../supabase/sql/05_admin_unico.sql) y, cuando quieras dejar un solo administrador, tu copia local `supabase/sql/05b_admin_unico.local.sql` (ver el paso 5b).
 7. [`supabase/sql/06_editar_solicitud.sql`](../supabase/sql/06_editar_solicitud.sql): el administrador edita fechas y equipos de una solicitud (ver el paso 5d). Va **después** del 04.
 8. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql): entrega con checklist y devolución (ver el paso 5e). Va **después** del 04.
-9. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
-10. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql): calificaciones, multas y sanciones (ver el paso 5f). Va **después** del 03.
+9. [`supabase/sql/06c_notificaciones.sql`](../supabase/sql/06c_notificaciones.sql) y luego tu copia local `supabase/sql/06c_token.local.sql`: correos de avisos (ver el paso 5g). Van **después** del 06b y **antes** del 07.
+10. [`supabase/sql/07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql): «Crear cuenta» desde el panel (ver el paso 5c).
+11. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql): calificaciones, multas y sanciones (ver el paso 5f). Va **después** del 03.
 
-El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existen `06c` ni `07c` en el repositorio: cuando lleguen, se pegan en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05).
+El orden es el numérico: **02 → 03 → 04 → 05 → 06 → 06b → 06c → 07 → 07b → 07c**. Hoy no existe `07c` en el repositorio: cuando llegue, se pega en ese lugar. Los `*.local.sql` van justo después del archivo que completan (`03b` tras el 03, `05b` tras el 05, `06c_token` tras el 06c).
 
 ### Volver a pegar tras el endurecimiento del 12 dic 2026 (CA-8.4, CA-8.6 y administrador único)
 
@@ -259,6 +260,31 @@ En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
 | `select has_function_privilege('anon', 'public.admin_calificar_cuenta(uuid, integer, text, text[])', 'execute');` | `false` |
 | `select relrowsecurity from pg_class where relname in ('account_ratings', 'account_sanctions');` | `true` y `true` |
 
+## 5g. Pegar en Supabase: correos de avisos (CA-12.1 a CA-12.7, 13 dic 2026)
+
+Los avisos de la cola `email_outbox` salen por correo de verdad. El administrador recibe uno cuando hay una solicitud nueva o una cuenta por revisar, y un recordatorio a las 6 horas. Esos avisos solo salen entre las 06:30 y las 23:30; lo de la madrugada llega junto a las 06:30. A la persona le llegan en el acto los avisos de cuenta y de solicitud. Cómo funciona todo, los secretos de GitHub y cómo probar: [notificaciones.md](notificaciones.md).
+
+En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
+
+1. [`supabase/sql/06c_notificaciones.sql`](../supabase/sql/06c_notificaciones.sql). Agrega columnas a `email_outbox` (asunto, texto, enlace, `send_after`…), los avisos por administrador, el horario y las funciones del script de envío. Si el 04 no está aplicado, se detiene con «Falta 04_reservas.sql: ejecútalo antes que este script.» y no cambia nada. **La primera vez** marca como `omitido` todos los avisos que ya estaban en la cola (de pruebas anteriores): esos no se envían jamás. Es idempotente: volver a pegarlo no omite avisos nuevos.
+2. Tu copia local `supabase/sql/06c_token.local.sql`, hecha a partir de [`06c_token.ejemplo.sql`](../supabase/sql/06c_token.ejemplo.sql) con el token que generaste (`openssl rand -hex 24`). Ese archivo no se sube a git.
+
+Si algún día vuelves a pegar el 03 o el 04, no hace falta volver a pegar el 06c, pero hacerlo no daña nada.
+
+**Si ya pegaste el 07** (lo normal, porque ya está en el repositorio), pega igual el 06c y su token. No hace falta volver a pegar el 07.
+
+**Ojo, la primera vez:** también quedan `omitido` las invitaciones «COCOA creó tu cuenta» (07) que estuvieran pendientes en la cola. Esas personas no recibirán ese correo, pero igual pueden entrar con su código.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+|---|---|
+| `select oid::regprocedure from pg_proc where proname in ('mail_enqueue_reminders', 'mail_take_pending', 'mail_mark', 'hora_envio_admin', 'set_mail_token') order by 1;` | 5 filas |
+| `select count(*) from private.mail_token;` | `1` (el token está fijado; solo se guarda su hash) |
+| `select to_char(private.hora_envio_admin('2026-12-14 02:00-05') at time zone 'America/Guayaquil', 'HH24:MI');` | `06:30` |
+| `select status, count(*) from public.email_outbox group by 1;` | Las filas que ya había antes del 06c, en `omitido` |
+| `select has_function_privilege('authenticated', 'public.mail_mark(text, bigint[], boolean, text)', 'execute');` | `false` |
+
 ## 6. Envío de correos
 
 **Lo que pasa hoy:** el correo integrado de Supabase **solo envía a las direcciones de los miembros del equipo** de la organización en Supabase (pestaña *Team*). A cualquier otra dirección responde «Email address not authorized.». Además, tiene un límite de **2 correos por hora** y no es para uso real. Un estudiante cualquiera **no recibiría su código**.
@@ -270,7 +296,7 @@ En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
    **La contraseña SMTP se escribe solo en el panel.**
 4. Con SMTP propio, el límite inicial es de 30 correos por hora. Se cambia en **Authentication → Rate Limits** (`https://supabase.com/dashboard/project/_/auth/rate-limits`).
 
-Los avisos de COCOA (cuenta pendiente, aprobada, rechazada, deshabilitada) **no se envían todavía**: quedan en la tabla `email_outbox` con estado `pendiente`. El envío se construye después.
+Los avisos de COCOA (cuentas y solicitudes) **no usan** el SMTP de Supabase Auth. Los envía el script `scripts/enviar-correos.mjs` desde GitHub Actions, con su propia cuenta SMTP (ver el paso 5g y [notificaciones.md](notificaciones.md)).
 
 ## 7. Plan B para la demostración: cuentas de prueba con contraseña
 
