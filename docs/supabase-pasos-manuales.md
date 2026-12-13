@@ -226,7 +226,7 @@ El administrador entrega una solicitud **aprobada** desde **/admin → Solicitud
 En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
 
 1. **Otra vez** [`supabase/sql/04_reservas.sql`](../supabase/sql/04_reservas.sql). Agrega a `requests` las columnas `delivered_by`, `delivered_at`, `returned_by` y `returned_at` (vacías en las solicitudes que ya existen). Agrega el aviso `request_delivered` a la cola de correos y suma esas columnas **al final** de las vistas `admin_requests` y `my_requests`; las columnas que ya tenían no cambian. Es idempotente: no borra datos.
-2. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql). Crea las funciones `deliver_request` y `return_request`. Si el 04 nuevo no está aplicado, se detiene con «Falta la versión nueva de 04_reservas.sql (entrega y devolución): vuelve a pegarlo completo antes que este script.» y no cambia nada. Es idempotente.
+2. [`supabase/sql/06b_entrega.sql`](../supabase/sql/06b_entrega.sql). Crea las funciones `deliver_request` y `return_request` (y borra sus versiones de prueba anteriores, si existían). Si el 04 nuevo no está aplicado, se detiene con «Falta la versión nueva de 04_reservas.sql (entrega y devolución): vuelve a pegarlo completo antes que este script.» y no cambia nada. Es idempotente.
 
 Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06b (las funciones siguen ahí), pero hacerlo no daña nada.
 
@@ -234,8 +234,8 @@ Si algún día vuelves a pegar el 04, no hace falta volver a pegar el 06b (las f
 
 | Consulta | Resultado esperado |
 |---|---|
-| `select oid::regprocedure from pg_proc where proname in ('deliver_request', 'return_request', 'exigir_checklist') order by 1;` | 3 filas: `deliver_request(bigint,bigint[])`, `return_request(bigint,bigint[])` y `private.exigir_checklist(bigint,bigint[],text)` |
-| `select has_function_privilege('anon', 'public.deliver_request(bigint, bigint[])', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.deliver_request(bigint, bigint[])', 'execute') as autenticado_puede, has_function_privilege('authenticated', 'private.exigir_checklist(bigint, bigint[], text)', 'execute') as privada;` | `false`, `true`, `false` (la función igual exige administrador dentro) |
+| `select oid::regprocedure from pg_proc where proname in ('deliver_request', 'return_request', 'exigir_checklist', 'nombre_visible') order by 1;` | 4 filas: `deliver_request(bigint,jsonb)`, `return_request(bigint,jsonb)`, `private.exigir_checklist(bigint,jsonb,text)` y `private.nombre_visible(uuid)` |
+| `select has_function_privilege('anon', 'public.deliver_request(bigint, jsonb)', 'execute') as anon_puede, has_function_privilege('authenticated', 'public.deliver_request(bigint, jsonb)', 'execute') as autenticado_puede, has_function_privilege('authenticated', 'private.exigir_checklist(bigint, jsonb, text)', 'execute') as privada;` | `false`, `true`, `false` (la función igual exige administrador dentro) |
 | `select column_name from information_schema.columns where table_name = 'admin_requests' order by ordinal_position desc limit 6;` | `returned_at`, `returned_by_name`, `returned_by`, `delivered_at`, `delivered_by_name`, `delivered_by` |
 | `select pg_get_constraintdef(oid) like '%request_delivered%' from pg_constraint where conname = 'email_outbox_kind_check';` | `true` |
 | Tras entregar una solicitud en /admin: `select status, delivered_by is not null as quien, delivered_at from public.requests where id = <id>;` | `en_prestamo`, `true` y la hora de la entrega |

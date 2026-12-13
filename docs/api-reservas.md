@@ -342,22 +342,22 @@ En el cliente: `editarSolicitud(id, { inicio, fin, items: [{ productoId, cantida
 
 **Estudiante y cancelación (CA-9.5):** no existe ninguna función para que la persona edite o cancele su solicitud, y las tablas siguen sin `insert`, `update` ni `delete` para `authenticated`.
 
-## `deliver_request(p_id, p_checked_product_ids)`
+## `deliver_request(p_id, p_checked_items)`
 
 El administrador entrega una solicitud `aprobada` tras marcar el checklist: pasa a `en_prestamo` (CA-10.1, CA-10.2, RC2-02). Vive en `06b_entrega.sql`.
 
 - **Quién:** administrador habilitado. Un estudiante recibe «Solo un administrador de COCOA puede hacer esto.» (`42501`, CA-10.5). `anon` no puede ejecutarla.
 - **Parámetros:**
   - `p_id` `bigint`.
-  - `p_checked_product_ids` `bigint[]`: los `product_id` marcados en el checklist. Deben ser **exactamente** los de la solicitud (los de `items` en `admin_requests`): ni falta ni sobra uno. El orden y los repetidos no importan.
-- **Ventana:** **no** exige que el inicio sea futuro. Lo normal es entregar el día del retiro, con la ventana ya empezada. Si se entrega **antes** del inicio, la entrega se acepta y las reservas **no cambian**: siguen cubriendo `[inicio, fin)`, así que entre la entrega y el inicio la unidad está fuera, pero figura libre para otra solicitud cuya ventana termine antes del inicio (SUPUESTO, [P15](preguntas-abiertas.md)). `audit_log` lo marca con `antes_del_inicio: true`.
+  - `p_checked_items` `jsonb`: los ítems marcados en el checklist, con su cantidad: `[{ "product_id": 10, "quantity": 2 }, …]` (los de `items` en `admin_requests`). Deben coincidir **exactamente** con la solicitud: ni falta ni sobra uno, la misma cantidad y sin productos repetidos. El orden no importa. Si otra persona editó la solicitud mientras se revisaba, la lista vieja no pasa.
+- **Ventana:** **no** exige que el inicio sea futuro. Lo normal es entregar el día del retiro, con la ventana ya empezada. Si se entrega **antes** del inicio, la entrega se acepta y las reservas **no cambian**: siguen cubriendo `[inicio, fin)`, así que entre la entrega y el inicio la unidad está fuera, pero figura libre para otra solicitud cuya ventana termine antes del inicio (SUPUESTO, [P15](preguntas-abiertas.md)). `audit_log` lo marca con `antes_del_inicio: true`. **Sí** exige que la ventana no haya terminado: después de `end_at` sus reservas ya no protegen las unidades y otra solicitud puede tenerlas; primero se editan las fechas con `edit_request`.
 - **Qué hace, en una transacción:**
   1. Bloquea la solicitud (`for update`): una entrega y una edición, aprobación o devolución de la misma solicitud van en fila.
   2. Exige el estado `aprobada` y el checklist completo.
-  3. Guarda `status = 'en_prestamo'`, `delivered_by` (quien llama) y `delivered_at` (`now()`). Las unidades siguen retenidas.
+  3. Guarda `status = 'en_prestamo'`, `delivered_by` (quien llama) y `delivered_at` (`now()`). Las unidades siguen retenidas. No revisa si la cuenta del solicitante sigue habilitada ([P17](preguntas-abiertas.md)).
   4. Deja `audit_log` (`action = 'request_delivered'`, `details`: `desde`, `hacia`, `delivered_at`, `antes_del_inicio` e `items`).
   5. Deja un aviso en `email_outbox` (`kind = 'request_delivered'`, `to_email` = solicitante, `payload`: `request_id`, `delivered_at`, `start_at`, `end_at` e `items`, sin unidades concretas). Por ahora no se envía ningún correo real.
-- **Devuelve:** `{ ok: true, request_id, status: 'en_prestamo', delivered_by, delivered_by_name, delivered_at }`.
+- **Devuelve:** `{ ok: true, request_id, status: 'en_prestamo', delivered_by, delivered_by_name, delivered_at, start_at, end_at, items: [{ product_id, product, quantity }] }`: lo que quedó registrado. Con esto se arma el PDF, no con la copia en pantalla. `delivered_by_name` es el nombre del administrador o, si no tiene, su correo.
 - **Una solicitud en préstamo nunca vence:** `expire_requests` y el vencimiento perezoso solo tocan `pendiente`. Tampoco se edita: `edit_request` responde «Esta solicitud ya no se puede editar.» (CA-9.4).
 
 | Situación | `error.code` | `error.message` |
@@ -365,14 +365,15 @@ El administrador entrega una solicitud `aprobada` tras marcar el checklist: pasa
 | No es administrador (CA-10.5) | `42501` | «Solo un administrador de COCOA puede hacer esto.» |
 | No existe | `P0002` | «No encontramos esa solicitud.» |
 | Estado distinto de `aprobada` | `22023` | «La solicitud está «pendiente» y no se puede entregar.» (con el estado que tenga) |
-| Falta marcar algún equipo, o la lista está vacía o es `null` | `22023` | «Marca todos los equipos antes de confirmar la entrega.» |
-| Sobra un producto que no es de la solicitud, o hay un `null` en la lista | `22023` | «La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.» |
+| La ventana ya terminó (`now() >= end_at`) | `22023` | «La ventana de esta solicitud ya terminó. Edita sus fechas antes de entregarla.» |
+| Falta marcar algún equipo, o la lista está vacía, es `null` o no es un arreglo | `22023` | «Marca todos los equipos antes de confirmar la entrega.» |
+| Sobra un producto, una cantidad no coincide, hay un producto repetido o un renglón mal formado (más de 1000 renglones también) | `22023` | «La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.» |
 
-## `return_request(p_id, p_checked_product_ids)`
+## `return_request(p_id, p_checked_items)`
 
 El administrador recibe la devolución de una solicitud `en_prestamo` con el mismo checklist: pasa a `devuelta` (CA-10.4). Vive en `06b_entrega.sql`. Sin PDF de devolución.
 
-- **Quién y parámetros:** igual que `deliver_request`.
+- **Quién y parámetros:** igual que `deliver_request`. La devolución **no** exige que la ventana siga vigente: se recibe aunque llegue tarde.
 - **Qué hace:** bloquea la solicitud, exige `en_prestamo` y el checklist completo. Guarda `status = 'devuelta'`, `returned_by` y `returned_at`, y **desactiva sus reservas** (`active = false`, como un rechazo): desde ese momento sus unidades quedan libres para otras solicitudes, también en lo que quedaba de su ventana. Deja `audit_log` (`action = 'request_returned'`, `details`: `desde`, `hacia`, `returned_at`, `despues_del_fin`, `unidades_liberadas` e `items`). No deja aviso en `email_outbox`.
 - **Devuelve:** `{ ok: true, request_id, status: 'devuelta', returned_by, returned_by_name, returned_at }`.
 - **Errores:** los de `deliver_request`, con «La solicitud está «aprobada» y no se puede recibir.» y «Marca todos los equipos antes de confirmar la devolución.».
@@ -381,13 +382,13 @@ El administrador recibe la devolución de una solicitud `en_prestamo` con el mis
 ```ts
 const { data, error } = await supabase.rpc('deliver_request', {
   p_id: 42,
-  p_checked_product_ids: [10, 5],        // todos los product_id de la solicitud
+  p_checked_items: [{ product_id: 10, quantity: 2 }, { product_id: 5, quantity: 6 }],  // todos, con su cantidad
 });
 if (error) mostrarError(error.message);  // «La solicitud está «en_prestamo» y no se puede entregar.»
-else generarPdf(data.delivered_at, data.delivered_by_name);
+else generarPdf(data);                   // ventana e ítems como quedaron registrados
 ```
 
-En el cliente: `entregarSolicitud(id, marcados)` y `registrarDevolucion(id, marcados)` en `client/src/api/solicitudes.ts`. Lanzan `ErrorSolicitudes` con el mensaje de la base y el estado ya con su rótulo («La solicitud está «En préstamo»…»). El PDF de entrega (CA-10.3) se arma en el navegador con `armarComprobanteEntrega` (`client/src/utils/comprobanteEntrega.ts`) a partir de `admin_requests`: sin series ni costos.
+En el cliente: `entregarSolicitud(id, [{ productoId, cantidad }])` y `registrarDevolucion(id, [{ productoId, cantidad }])` en `client/src/api/solicitudes.ts`. Si la base responde que la lista no coincide, que falta un equipo o que la ventana terminó, la pestaña cierra el checklist y recarga la lista. Lanzan `ErrorSolicitudes` con el mensaje de la base y el estado ya con su rótulo («La solicitud está «En préstamo»…»). El PDF de entrega (CA-10.3) se arma en el navegador con `armarComprobanteEntrega` (`client/src/utils/comprobanteEntrega.ts`): al entregar, con la respuesta de `deliver_request`; con «Descargar PDF», con `admin_requests`. Sin series ni costos.
 
 ---
 
@@ -396,7 +397,7 @@ En el cliente: `entregarSolicitud(id, marcados)` y `registrarDevolucion(id, marc
 ### `admin_requests` (bandeja de /admin, CA-4.1)
 
 - **Quién:** administrador. Cualquier otra persona recibe **cero filas** (no error).
-- **Columnas:** `id`, `status`, `status_label` («Pendiente de aprobación», «Aprobada», «En préstamo», «Devuelta», «Rechazada», «Cancelada», «Vencida»), `user_id`, `requester_name`, `requester_email`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_by`, `resolved_at`, `items` (`[{ product_id, product, quantity }]`, ya expandidos; un kit aparece como sus componentes), y al final (06b) `delivered_by`, `delivered_by_name`, `delivered_at`, `returned_by`, `returned_by_name`, `returned_at` (`null` mientras no haya entrega o devolución).
+- **Columnas:** `id`, `status`, `status_label` («Pendiente de aprobación», «Aprobada», «En préstamo», «Devuelta», «Rechazada», «Cancelada», «Vencida»), `user_id`, `requester_name`, `requester_email`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_by`, `resolved_at`, `items` (`[{ product_id, product, quantity }]`, ya expandidos; un kit aparece como sus componentes), y al final (06b) `delivered_by`, `delivered_by_name`, `delivered_at`, `returned_by`, `returned_by_name`, `returned_at` (`null` mientras no haya entrega o devolución). Los `*_by_name` son el nombre del administrador o, si no tiene, su correo.
 - Sin series, costos ni notas.
 
 ```ts
@@ -410,7 +411,7 @@ const { data, error } = await supabase
 ### `my_requests` (solicitudes de la persona)
 
 - **Quién:** cualquier sesión; cada persona ve solo las suyas.
-- **Columnas:** `id`, `status`, `status_label`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_at`, `items`, y al final (06b) `delivered_at` y `returned_at`. **Quién** entregó o recibió no se expone a la persona (tampoco `resolved_by`): es dato de otra cuenta.
+- **Columnas:** `id`, `status`, `status_label`, `start_at`, `end_at`, `purpose`, `rejection_reason`, `created_at`, `resolved_at`, `items`, y al final (06b) `delivered_at` y `returned_at`. Esta vista **no** expone quién entregó o recibió (tampoco `resolved_by`). **Ojo:** la tabla `requests` sí le deja leer a la persona sus filas completas, con `delivered_by`, `returned_by` y `resolved_by` (el UUID del administrador, sin nombre ni correo). Pasaba ya con `resolved_by`. Quitarlas por columna rompería `admin_requests`, que es `security_invoker`; queda diferido ([P18](preguntas-abiertas.md)).
 
 ```ts
 const { data, error } = await supabase
