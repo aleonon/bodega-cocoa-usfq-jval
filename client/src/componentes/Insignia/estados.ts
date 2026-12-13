@@ -22,6 +22,7 @@ export const ESTADOS = {
   cuenta_pendiente: { texto: 'Pendiente', tono: 'advertencia' },
   cuenta_habilitada: { texto: 'Habilitada', tono: 'exito' },
   cuenta_rechazada: { texto: 'Rechazada', tono: 'error' },
+  cuenta_bloqueada: { texto: 'Bloqueada', tono: 'neutro' }, // deshabilitado (CA-8.4)
 } as const satisfies Record<string, { texto: string; tono: Tono }>;
 
 export type EstadoInsignia = keyof typeof ESTADOS;

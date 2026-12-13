@@ -15,7 +15,10 @@ vi.mock('../api/carrito', async (original) => {
 });
 vi.mock('../api/cuentasAdmin', async (original) => {
   const real = await original<typeof import('../api/cuentasAdmin')>();
-  return { ...real, listarCuentas: vi.fn(), contarPendientes: vi.fn(), aprobarCuenta: vi.fn(), rechazarCuenta: vi.fn() };
+  return {
+    ...real, listarCuentas: vi.fn(), contarPendientes: vi.fn(), aprobarCuenta: vi.fn(), rechazarCuenta: vi.fn(),
+    promediosCalificacion: vi.fn(async () => new Map()),
+  };
 });
 vi.mock('../api/cuenta', async (original) => {
   const real = await original<typeof import('../api/cuenta')>();
@@ -47,6 +50,7 @@ beforeEach(() => {
     pendiente: [cuentaDe('p1', 'pendiente'), cuentaDe('p2', 'pendiente', { tipo: 'docente_personal', nombre: null, correo: 'zz-doc@usfq.edu.ec' })],
     habilitado: [cuentaDe('h1', 'habilitado')],
     rechazado: [cuentaDe('r1', 'rechazado', { motivoRechazo: 'No pertenece a COCOA' })],
+    deshabilitado: [],
   };
   vi.mocked(cuentasAdmin.listarCuentas).mockReset().mockImplementation(async (e) => [...base[e]]);
   vi.mocked(cuentasAdmin.contarPendientes).mockReset().mockImplementation(async () => base.pendiente.length);
@@ -142,7 +146,8 @@ describe('pestaña «Cuentas»: lista y estados', () => {
     await usuario.click(screen.getByRole('button', { name: 'Habilitadas' }));
     expect(await screen.findByRole('article', { name: 'Persona h1' })).toBeInTheDocument();
     expect(within(tarjeta('Persona h1')).getByText('Habilitada')).toBeInTheDocument();
-    expect(within(tarjeta('Persona h1')).queryByRole('button')).toBeNull();
+    // Una habilitada no tiene «Aprobar» ni «Rechazar»; su único botón es «Ver perfil» (CA-8.2).
+    expect(within(tarjeta('Persona h1')).getAllByRole('button').map((b) => b.textContent)).toEqual(['Ver perfil']);
     await usuario.click(screen.getByRole('button', { name: 'Rechazadas' }));
     const r = await screen.findByRole('article', { name: 'Persona r1' });
     expect(within(r).getByText('No pertenece a COCOA')).toBeInTheDocument();
@@ -156,7 +161,7 @@ describe('pestaña «Cuentas»: lista y estados', () => {
 
   it('vacío: un mensaje por chip', async () => {
     const usuario = userEvent.setup();
-    base = { pendiente: [], habilitado: [], rechazado: [] };
+    base = { pendiente: [], habilitado: [], rechazado: [], deshabilitado: [] };
     abrir();
     expect(await screen.findByText('No hay cuentas pendientes.')).toBeInTheDocument();
     await usuario.click(screen.getByRole('button', { name: 'Habilitadas' }));

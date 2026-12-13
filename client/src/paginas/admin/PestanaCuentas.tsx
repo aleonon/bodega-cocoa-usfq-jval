@@ -1,11 +1,13 @@
-// Pestaña «Cuentas» de /admin (CA-1.5, CA-1.6, CA-1.7, CA-8.1): revisar las cuentas que
-// esperan aprobación («Aprobar» y «Rechazar» con motivo) y crear cuentas por
-// preautorización («Crear cuenta», chip «Esperando primer ingreso» con «Revocar»).
-// Toda regla la vuelve a validar la base.
+// Pestaña «Cuentas» de /admin (CA-1.5, CA-1.6, CA-1.7, CA-8.1 a CA-8.6): revisar las cuentas
+// que esperan aprobación («Aprobar» y «Rechazar» con motivo), crear cuentas por
+// preautorización («Crear cuenta», chip «Esperando primer ingreso» con «Revocar»), ver el
+// promedio de estrellas, abrir el perfil (calificar, sancionar, bloquear) y desbloquear
+// desde el chip «Bloqueadas». Toda regla la vuelve a validar la base.
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
-  aprobarCuenta, ErrorCuentasAdmin, listarCuentas, MENSAJE_YA_REVISADA, rechazarCuenta,
-  type CuentaAdmin, type EstadoCuentaAdmin, type TipoCuenta,
+  aprobarCuenta, bloquearCuenta, desbloquearCuenta, ErrorCuentasAdmin, listarCuentas, MENSAJE_YA_REVISADA,
+  promediosCalificacion, rechazarCuenta,
+  type CuentaAdmin, type EstadoCuentaAdmin, type Promedio, type TipoCuenta,
 } from '../../api/cuentasAdmin';
 import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
@@ -18,7 +20,9 @@ import { MensajeError } from '../../componentes/MensajeError/MensajeError';
 import estilos from '../../componentes/solicitudes/Solicitudes.module.css';
 import { TarjetaVacia } from '../../componentes/TarjetaVacia/TarjetaVacia';
 import { fechaHora } from '../../utils/fechas';
+import { caracteresVisibles } from '../../utils/texto';
 import { FormularioCrearCuenta, ListaPreautorizadas } from './CrearCuenta';
+import { PerfilCuenta } from './PerfilCuenta';
 
 export const MOTIVO_MIN = 5;
 export const MOTIVO_MAX = 500;
@@ -29,23 +33,30 @@ const FILTROS: { estado: Filtro; texto: string; vacio: string }[] = [
   { estado: 'pendiente', texto: 'Pendientes', vacio: 'No hay cuentas pendientes.' },
   { estado: 'habilitado', texto: 'Habilitadas', vacio: 'No hay cuentas habilitadas.' },
   { estado: 'rechazado', texto: 'Rechazadas', vacio: 'No hay cuentas rechazadas.' },
+  { estado: 'deshabilitado', texto: 'Bloqueadas', vacio: 'No hay cuentas bloqueadas.' },
   { estado: 'preautorizada', texto: 'Esperando primer ingreso', vacio: 'No hay cuentas esperando su primer ingreso.' },
 ];
 export const MENSAJE_CUENTA_CREADA = 'Cuenta creada. Dile a la persona que entre con su correo USFQ y su código.';
 const MENSAJE_CUENTA_HABILITADA = 'Cuenta creada. Esa persona ya se había registrado: su cuenta quedó habilitada.';
 const INSIGNIA: Record<EstadoCuentaAdmin, EstadoInsignia> = {
   pendiente: 'cuenta_pendiente', habilitado: 'cuenta_habilitada', rechazado: 'cuenta_rechazada',
+  deshabilitado: 'cuenta_bloqueada',
 };
 const TIPOS: Record<TipoCuenta, string> = {
   estudiante: 'Estudiante', docente_personal: 'Personal o docente', administrador: 'Administrador',
 };
 
 type Carga = { tipo: 'cargando' } | { tipo: 'error'; mensaje: string } | { tipo: 'listo'; cuentas: CuentaAdmin[] };
+/** null = los promedios no se pudieron cargar (la lista sigue funcionando). */
+type Promedios = Map<string, Promedio> | null;
 type Resultado = { tono: 'exito' | 'error'; texto: string };
 
 const mensajeDe = (e: unknown) => (e instanceof ErrorCuentasAdmin ? e.message : MENSAJE_GENERICO);
-/** Caracteres como los cuenta la base (char_length), sin espacios al inicio ni al final. */
+/** Caracteres como los cuenta la base para el máximo (char_length), sin espacios de los extremos. */
 const largoMotivo = (texto: string) => [...texto.trim()].length;
+
+/** Promedios de estrellas; si fallan, la lista igual se muestra. */
+const cargarPromedios = (): Promise<Promedios> => promediosCalificacion().catch(() => null);
 
 type Props = {
   /** Avisa a la página que cambió el número de pendientes (para «Cuentas (n)»). */
@@ -62,6 +73,9 @@ export function PestanaCuentas({ alCambiar }: Props) {
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [rechazando, setRechazando] = useState<string | null>(null);
+  const [perfilAbierto, setPerfilAbierto] = useState<string | null>(null);
+  const [desbloqueando, setDesbloqueando] = useState<string | null>(null); // confirmación en la tarjeta
+  const [promedios, setPromedios] = useState<Promedios>(new Map());
   const enCurso = useRef(false); // doble clic: corta antes de que React repinte
   const pedido = useRef(0);
   const zonaResultado = useRef<HTMLDivElement>(null);
@@ -70,8 +84,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
     const n = ++pedido.current;
     setCarga({ tipo: 'cargando' });
     try {
-      const cuentas = await listarCuentas(estado);
-      if (n === pedido.current) setCarga({ tipo: 'listo', cuentas });
+      const [cuentas, p] = await Promise.all([listarCuentas(estado), cargarPromedios()]);
+      if (n === pedido.current) { setPromedios(p); setCarga({ tipo: 'listo', cuentas }); }
     } catch (e) {
       if (n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) });
     }
@@ -81,8 +95,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
     if (filtro === 'preautorizada') return; // esa lista se carga sola (ListaPreautorizadas)
     let vigente = true;
     const n = ++pedido.current;
-    listarCuentas(filtro).then(
-      (cuentas) => { if (vigente && n === pedido.current) setCarga({ tipo: 'listo', cuentas }); },
+    Promise.all([listarCuentas(filtro), cargarPromedios()]).then(
+      ([cuentas, p]) => { if (vigente && n === pedido.current) { setPromedios(p); setCarga({ tipo: 'listo', cuentas }); } },
       (e: unknown) => { if (vigente && n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) }); },
     );
     return () => { vigente = false; };
@@ -94,6 +108,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
   function elegir(estado: Filtro) {
     if (estado === filtro) return;
     setRechazando(null);
+    setPerfilAbierto(null);
+    setDesbloqueando(null);
     setResultado(null);
     setCarga({ tipo: 'cargando' });
     setFiltro(estado);
@@ -120,6 +136,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
       if (pedido.current !== pedidoInicial) return true;
       setCarga((c) => (c.tipo === 'listo' ? { tipo: 'listo', cuentas: c.cuentas.filter((x) => x.id !== id) } : c));
       setRechazando(null);
+      setDesbloqueando(null);
+      setPerfilAbierto((p) => (p === id ? null : p));
       setResultado({ tono: 'exito', texto: textoExito });
       return true;
     } catch (e) {
@@ -194,10 +212,21 @@ export function PestanaCuentas({ alCambiar }: Props) {
                 ocupada={ocupado === c.id}
                 bloqueada={ocupado !== null && ocupado !== c.id}
                 rechazando={rechazando === c.id}
+                promedio={promedios === null ? undefined : promedios.get(c.id) ?? null}
+                perfilAbierto={perfilAbierto === c.id}
+                desbloqueando={desbloqueando === c.id}
+                alAlternarPerfil={() => { setResultado(null); setPerfilAbierto(perfilAbierto === c.id ? null : c.id); }}
                 alAbrirRechazo={() => { setResultado(null); setRechazando(c.id); }}
                 alCancelarRechazo={() => setRechazando(null)}
+                alAbrirDesbloqueo={() => { setResultado(null); setDesbloqueando(c.id); }}
+                alCancelarDesbloqueo={() => setDesbloqueando(null)}
                 alAprobar={() => actuar(c.id, () => aprobarCuenta(c.id), 'Cuenta habilitada.')}
                 alRechazar={(motivo) => actuar(c.id, () => rechazarCuenta(c.id, motivo), 'Cuenta rechazada.')}
+                alBloquear={(motivo) => actuar(c.id, () => bloquearCuenta(c.id, motivo),
+                  'Cuenta bloqueada. No podrá agregar al carrito ni enviar solicitudes. La verás en «Bloqueadas».')}
+                alDesbloquear={() => actuar(c.id, () => desbloquearCuenta(c.id),
+                  'Cuenta desbloqueada. Ya puede volver a solicitar equipos.')}
+                alCalificar={() => { void cargarPromedios().then(setPromedios); }}
               />
             </li>
           ))}
@@ -212,13 +241,42 @@ type PropsTarjeta = {
   ocupada: boolean;
   bloqueada: boolean;
   rechazando: boolean;
+  /** undefined = no se pudo cargar; null = sin calificar. */
+  promedio: Promedio | null | undefined;
+  perfilAbierto: boolean;
+  desbloqueando: boolean;
+  alAlternarPerfil: () => void;
   alAbrirRechazo: () => void;
   alCancelarRechazo: () => void;
+  alAbrirDesbloqueo: () => void;
+  alCancelarDesbloqueo: () => void;
   alAprobar: () => Promise<boolean>;
   alRechazar: (motivo: string) => Promise<boolean>;
+  alBloquear: (motivo: string) => Promise<boolean>;
+  alDesbloquear: () => Promise<boolean>;
+  alCalificar: () => void;
 };
 
-function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo, alCancelarRechazo, alAprobar, alRechazar }: PropsTarjeta) {
+const decimal = new Intl.NumberFormat('es-EC', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** «★★★★☆ 3,5 (2 calificaciones)» o «Sin calificar». Las estrellas son decorativas. */
+function PromedioEstrellas({ promedio }: { promedio: Promedio | null | undefined }) {
+  if (promedio === undefined) return <p className={estilos.enviada}>Calificación no disponible</p>;
+  if (promedio === null) return <p className={estilos.enviada}>Sin calificar</p>;
+  const llenas = Math.round(promedio.promedio);
+  const texto = `Promedio: ${decimal.format(promedio.promedio)} de 5 (${promedio.total} ${promedio.total === 1 ? 'calificación' : 'calificaciones'})`;
+  return (
+    <p className={estilos.enviada}>
+      <span aria-hidden="true">{'★'.repeat(llenas)}{'☆'.repeat(5 - llenas)} </span>
+      {texto}
+    </p>
+  );
+}
+
+function TarjetaCuenta({
+  cuenta, ocupada, bloqueada, rechazando, promedio, perfilAbierto, desbloqueando, alAlternarPerfil, alAbrirRechazo,
+  alCancelarRechazo, alAbrirDesbloqueo, alCancelarDesbloqueo, alAprobar, alRechazar, alBloquear, alDesbloquear, alCalificar,
+}: PropsTarjeta) {
   const id = useId();
   const nombre = cuenta.nombre?.trim() || 'Sin nombre';
 
@@ -233,8 +291,11 @@ function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo,
         <span>{TIPOS[cuenta.tipo]}</span>
       </p>
       <p className={estilos.enviada}>Registrada: {fechaHora(cuenta.registradaEn)}</p>
-      {cuenta.estado === 'rechazado' && cuenta.motivoRechazo && (
-        <p className={estilos.motivo}><span className={estilos.etiqueta}>Motivo:</span> {cuenta.motivoRechazo}</p>
+      <PromedioEstrellas promedio={promedio} />
+      {(cuenta.estado === 'rechazado' || cuenta.estado === 'deshabilitado') && cuenta.motivoRechazo && (
+        <p className={estilos.motivo}>
+          <span className={estilos.etiqueta}>{cuenta.estado === 'deshabilitado' ? 'Motivo del bloqueo:' : 'Motivo:'}</span> {cuenta.motivoRechazo}
+        </p>
       )}
 
       {cuenta.estado === 'pendiente' && !rechazando && (
@@ -252,6 +313,40 @@ function TarjetaCuenta({ cuenta, ocupada, bloqueada, rechazando, alAbrirRechazo,
 
       {cuenta.estado === 'pendiente' && rechazando && (
         <FormularioRechazo ocupada={ocupada} bloqueada={bloqueada} alCancelar={alCancelarRechazo} alRechazar={alRechazar} />
+      )}
+
+      {cuenta.estado === 'deshabilitado' && !desbloqueando && !perfilAbierto && (
+        <div className={formulario.acciones}>
+          <Boton variante="secundario" onClick={alAbrirDesbloqueo} disabled={ocupada || bloqueada}
+            aria-label={`Desbloquear la cuenta de ${nombre}`}>
+            Desbloquear
+          </Boton>
+        </div>
+      )}
+      {cuenta.estado === 'deshabilitado' && desbloqueando && !perfilAbierto && (
+        <div className={formulario.campo}>
+          <p>¿Desbloquear a {nombre}? Volverá a poder agregar al carrito y enviar solicitudes.</p>
+          <div className={formulario.acciones}>
+            <Boton onClick={() => void alDesbloquear()} cargando={ocupada} textoCargando="Desbloqueando…" disabled={bloqueada}>
+              Confirmar desbloqueo
+            </Boton>
+            <Boton variante="secundario" onClick={alCancelarDesbloqueo} disabled={ocupada}>Cancelar</Boton>
+          </div>
+        </div>
+      )}
+
+      {!rechazando && !desbloqueando && (
+        <div>
+          <Boton variante="secundario" onClick={alAlternarPerfil} disabled={ocupada || bloqueada}
+            aria-expanded={perfilAbierto} aria-controls={perfilAbierto ? `perfil-${cuenta.id}` : undefined}
+            aria-label={`${perfilAbierto ? 'Ocultar' : 'Ver'} perfil de ${nombre}`}>
+            {perfilAbierto ? 'Ocultar perfil' : 'Ver perfil'}
+          </Boton>
+        </div>
+      )}
+      {perfilAbierto && (
+        <PerfilCuenta cuenta={cuenta} bloqueada={bloqueada} cambiandoEstado={ocupada}
+          alBloquear={alBloquear} alDesbloquear={alDesbloquear} alCalificar={alCalificar} />
       )}
     </article>
   );
@@ -275,13 +370,13 @@ function FormularioRechazo({ ocupada, bloqueada, alCancelar, alRechazar }: Props
 
   async function confirmar(evento: FormEvent) {
     evento.preventDefault();
-    const n = largoMotivo(motivo);
-    if (n < MOTIVO_MIN) {
+    // CA-8.6: el mínimo cuenta solo caracteres visibles (misma regla que la base).
+    if (caracteresVisibles(motivo) < MOTIVO_MIN) {
       setError(`Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`);
       campo.current?.focus();
       return;
     }
-    if (n > MOTIVO_MAX) {
+    if (largoMotivo(motivo) > MOTIVO_MAX) {
       setError(`El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`);
       campo.current?.focus();
       return;

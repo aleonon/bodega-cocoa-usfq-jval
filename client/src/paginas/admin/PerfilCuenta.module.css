@@ -1,0 +1,86 @@
+/* Perfil de una cuenta en /admin (CA-8.2 a CA-8.4). Solo tokens. */
+.perfil {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--color-line);
+}
+.bloque { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.subtitulo { font-size: var(--text-base); font-weight: var(--weight-bold); color: var(--color-black); }
+.historial { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.entrada {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid var(--color-line);
+  border-radius: var(--radius-control);
+  overflow-wrap: anywhere;
+}
+.meta { color: var(--color-muted); font-size: var(--text-sm); }
+.cabeceraEntrada { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); align-items: center; font-weight: var(--weight-semibold); }
+
+/* Estrellas: radios nativos (flechas del teclado) con la etiqueta como objetivo táctil. */
+.estrellas { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+.estrella {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--control-min-height);
+  min-height: var(--control-min-height);
+  border-radius: var(--radius-control);
+  font-size: var(--text-xl);
+  line-height: 1;
+  color: var(--color-coal);
+  cursor: pointer;
+}
+.estrella input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+.estrella:has(input:focus-visible) { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
+.estrella:hover { background: var(--color-paper); }
+.grupoInvalido { border-radius: var(--radius-control); outline: var(--border-width) solid var(--color-error); }
+.textoEstrellas { font-size: var(--text-sm); color: var(--color-muted); align-self: center; }
+
+/* Interruptor «Bloquear usuario» */
+.interruptor {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--control-min-height);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border: var(--border-width) solid var(--color-coal);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+  color: var(--color-coal);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  cursor: pointer;
+  align-self: flex-start;
+}
+.interruptor:disabled { color: var(--color-muted); border-color: var(--color-line-strong); cursor: not-allowed; }
+.pista {
+  position: relative;
+  display: inline-block;
+  width: calc(var(--control-min-height) - var(--space-2));
+  height: var(--space-5);
+  border: var(--border-width-strong) solid var(--color-coal);
+  border-radius: var(--radius-pill);
+  background: var(--color-white);
+}
+.pista::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: var(--space-1);
+  width: var(--space-3);
+  height: var(--space-3);
+  border-radius: 50%;
+  background: var(--color-coal);
+  transform: translateY(-50%);
+  transition: left var(--motion-fast);
+}
+/* Encendido: cambia el fondo Y la posición de la perilla, y el texto dice «Sí» (no solo color). */
+.interruptor[aria-checked='true'] .pista { background: var(--color-coal); }
+.interruptor[aria-checked='true'] .pista::after { left: calc(100% - var(--space-3) - var(--space-1)); background: var(--color-white); }
+@media (prefers-reduced-motion: reduce) { .pista::after { transition: none; } }

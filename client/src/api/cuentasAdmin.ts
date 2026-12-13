@@ -1,10 +1,12 @@
-// Cuentas para el panel del administrador (CA-1.5, CA-1.6, CA-1.7).
+// Cuentas para el panel del administrador (CA-1.5, CA-1.6, CA-1.7, CA-8.1 a CA-8.6).
 // Lee `profiles` (la política «administrador: leer perfiles» le da todas las filas;
 // a cualquier otra persona, solo la suya) y cambia el estado SOLO con las RPC
-// approve_account / reject_account, que validan el rol dentro de la base.
+// approve_account / reject_account / disable_account / enable_account, que validan el
+// rol dentro de la base. Calificaciones y sanciones: RPC de 07b_calificaciones.sql.
 import { supabase } from './supabase';
 
-export type EstadoCuentaAdmin = 'pendiente' | 'habilitado' | 'rechazado';
+/** `deshabilitado` es «Bloqueada» en la interfaz (CA-8.4). */
+export type EstadoCuentaAdmin = 'pendiente' | 'habilitado' | 'rechazado' | 'deshabilitado';
 export type TipoCuenta = 'estudiante' | 'docente_personal' | 'administrador';
 
 export type CuentaAdmin = {
@@ -158,4 +160,112 @@ export async function crearCuenta(correo: string, nombre: string): Promise<Resul
 /** Revoca una preautorización que todavía espera su primer ingreso. */
 export function revocarPreautorizacion(correo: string): Promise<void> {
   return llamar('admin_revocar_preautorizacion', { p_email: correo });
+}
+
+// ---------------------------------------------------------------------
+// Bloquear y desbloquear (CA-8.4): reutilizan disable_account y enable_account (03).
+// ---------------------------------------------------------------------
+
+/** habilitado → deshabilitado («Bloqueada») con motivo de 5 a 500 caracteres visibles. */
+export function bloquearCuenta(id: string, motivo: string): Promise<void> {
+  return llamar('disable_account', { p_id: id, p_reason: motivo.trim() });
+}
+
+/** deshabilitado → habilitado. No lleva motivo (enable_account no lo recibe). */
+export function desbloquearCuenta(id: string): Promise<void> {
+  return llamar('enable_account', { p_id: id });
+}
+
+// ---------------------------------------------------------------------
+// Calificaciones, multas y sanciones (CA-8.2, CA-8.3, 07b_calificaciones.sql).
+// Solo el administrador las ve; la persona evaluada no.
+// ---------------------------------------------------------------------
+
+export const MOTIVOS_RAPIDOS = [
+  { valor: 'retraso', texto: 'Retraso' },
+  { valor: 'dano', texto: 'Daño' },
+  { valor: 'accesorio_faltante', texto: 'Accesorio faltante' },
+  { valor: 'incumplimiento_normas', texto: 'Incumplimiento de normas' },
+  { valor: 'trato', texto: 'Trato' },
+] as const;
+export type MotivoRapido = (typeof MOTIVOS_RAPIDOS)[number]['valor'];
+export type TipoSancion = 'multa' | 'sancion';
+
+export type Calificacion = {
+  id: number; estrellas: number; observacion: string | null; motivos: MotivoRapido[];
+  autor: string | null; fecha: string;
+};
+export type Sancion = {
+  id: number; tipo: TipoSancion; descripcion: string; montoUsd: number | null;
+  estado: 'vigente' | 'cumplida'; autor: string | null; fecha: string;
+  cumplidaPor: string | null; cumplidaEl: string | null;
+};
+export type Historial = { calificaciones: Calificacion[]; sanciones: Sancion[] };
+export type Promedio = { promedio: number; total: number };
+
+const MENSAJE_HISTORIAL = 'No pudimos cargar el historial. Revisa tu conexión e inténtalo de nuevo.';
+const MENSAJE_PROMEDIOS = 'No pudimos cargar las calificaciones.';
+
+type FilaCalificacion = {
+  id: number; estrellas: number; observacion: string | null; motivos: MotivoRapido[] | null;
+  autor: string | null; fecha: string;
+};
+type FilaSancion = {
+  id: number; tipo: TipoSancion; descripcion: string; monto_usd: number | string | null;
+  estado: 'vigente' | 'cumplida'; autor: string | null; fecha: string;
+  cumplida_por: string | null; cumplida_el: string | null;
+};
+
+async function rpcConDatos<T>(funcion: string, parametros: Record<string, unknown> | undefined, porDefecto: string): Promise<T | null> {
+  let respuesta: { data: T | null; error: ErrorBase | null };
+  try {
+    respuesta = parametros ? await supabase.rpc(funcion, parametros) : await supabase.rpc(funcion);
+  } catch (e) {
+    registrar(e);
+    throw new ErrorCuentasAdmin(porDefecto);
+  }
+  if (respuesta.error) throw traducir(respuesta.error, porDefecto);
+  return respuesta.data;
+}
+
+/** Calificaciones y sanciones de una persona, de la más reciente a la más antigua. */
+export async function historialCuenta(id: string): Promise<Historial> {
+  const data = await rpcConDatos<{ calificaciones?: FilaCalificacion[]; sanciones?: FilaSancion[] }>(
+    'admin_historial_cuenta', { p_id: id }, MENSAJE_HISTORIAL);
+  return {
+    calificaciones: (data?.calificaciones ?? []).map((c) => ({
+      id: c.id, estrellas: c.estrellas, observacion: c.observacion, motivos: c.motivos ?? [],
+      autor: c.autor, fecha: c.fecha,
+    })),
+    sanciones: (data?.sanciones ?? []).map((s) => ({
+      id: s.id, tipo: s.tipo, descripcion: s.descripcion,
+      montoUsd: s.monto_usd === null ? null : Number(s.monto_usd),
+      estado: s.estado, autor: s.autor, fecha: s.fecha, cumplidaPor: s.cumplida_por, cumplidaEl: s.cumplida_el,
+    })),
+  };
+}
+
+/** Promedio de estrellas por cuenta (id → promedio y número de calificaciones). */
+export async function promediosCalificacion(): Promise<Map<string, Promedio>> {
+  const data = await rpcConDatos<{ profile_id: string; promedio: number | string; total: number }[]>(
+    'admin_promedios_calificacion', undefined, MENSAJE_PROMEDIOS);
+  return new Map((data ?? []).map((f) => [f.profile_id, { promedio: Number(f.promedio), total: f.total }]));
+}
+
+/** Califica de 1 a 5 estrellas; la observación es opcional (vacía = solo estrellas). */
+export async function calificarCuenta(id: string, estrellas: number, observacion: string, motivos: MotivoRapido[]): Promise<void> {
+  const texto = observacion.trim();
+  await rpcConDatos('admin_calificar_cuenta',
+    { p_id: id, p_estrellas: estrellas, p_observacion: texto === '' ? null : texto, p_motivos: motivos }, MENSAJE_ACCION);
+}
+
+/** Registra una multa o sanción. El monto (USD) es opcional y no negativo. */
+export async function registrarSancion(id: string, tipo: TipoSancion, descripcion: string, montoUsd: number | null): Promise<void> {
+  await rpcConDatos('admin_registrar_sancion',
+    { p_id: id, p_tipo: tipo, p_descripcion: descripcion.trim(), p_monto: montoUsd }, MENSAJE_ACCION);
+}
+
+/** vigente → cumplida. */
+export function cumplirSancion(idSancion: number): Promise<void> {
+  return llamar('admin_cumplir_sancion', { p_sancion: idSancion });
 }

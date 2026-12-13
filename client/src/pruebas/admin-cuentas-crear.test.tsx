@@ -13,6 +13,7 @@ vi.mock('../api/cuentasAdmin', async (original) => {
     ...real,
     listarCuentas: vi.fn(async () => []), contarPendientes: vi.fn(async () => 0),
     listarPreautorizadas: vi.fn(), crearCuenta: vi.fn(), revocarPreautorizacion: vi.fn(),
+    promediosCalificacion: vi.fn(async () => new Map()),
   };
 });
 vi.mock('../api/cuenta', async (original) => {
