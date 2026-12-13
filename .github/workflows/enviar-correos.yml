@@ -1,0 +1,47 @@
+# Envía los avisos de la cola email_outbox (CA-12.1 a CA-12.7). Ver docs/notificaciones.md.
+# La base decide qué sale y cuándo; este flujo solo ejecuta scripts/enviar-correos.mjs.
+name: Enviar correos
+
+on:
+  schedule:
+    # Cada 10 minutos (hora UTC; 06:30 en Ecuador = 11:30 UTC, que cae en :30).
+    # El repositorio es público: Actions no cobra minutos. Si pasara a privado,
+    # cada ejecución cuenta como 1 minuto: 6/h × 24 × 31 ≈ 4 464 min/mes, más que
+    # los 2 000 gratuitos; ahí conviene '*/30 * * * *' (≈ 1 488 min/mes).
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+# Nunca dos envíos a la vez (además del plazo de reserva que pone la base).
+concurrency:
+  group: enviar-correos
+  cancel-in-progress: false
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    # Holgado frente a los tiempos de espera SMTP del script (20–30 s por correo).
+    timeout-minutes: 10
+    steps:
+      # Fijadas por SHA (este trabajo maneja SMTP_PASS y MAIL_TOKEN). Etiqueta: v4.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+          cache: npm
+      # Solo `dependencies` (nodemailer); las de pruebas quedan fuera.
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: node scripts/enviar-correos.mjs
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          MAIL_TOKEN: ${{ secrets.MAIL_TOKEN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          SMTP_FROM: ${{ secrets.SMTP_FROM }}
+          SITE_URL: ${{ secrets.SITE_URL }}
+          # Opcionales (variables del repositorio, no secretos). Vacías: smtp.gmail.com y 465.
+          SMTP_HOST: ${{ vars.SMTP_HOST }}
+          SMTP_PORT: ${{ vars.SMTP_PORT }}
