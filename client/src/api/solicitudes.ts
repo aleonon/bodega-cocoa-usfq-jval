@@ -24,6 +24,13 @@ export type Solicitud = {
 /** Error con un mensaje apto para mostrar a la persona (sin detalles técnicos). */
 export class ErrorSolicitudes extends Error {
   readonly paraLaPersona = true;
+  constructor(
+    mensaje: string,
+    /** Equipo que no cupo al editar (CA-9.2), para mostrar el error junto a su línea. */
+    readonly productoId: number | null = null,
+  ) {
+    super(mensaje);
+  }
 }
 
 const COLUMNAS = 'id, status, start_at, end_at, purpose, rejection_reason, created_at, items';
@@ -91,11 +98,12 @@ const MOTIVO_MIN = 5;
 const MOTIVO_MAX = 500;
 const MOTIVO_CORTO = `Escribe un motivo de al menos ${MOTIVO_MIN} caracteres.`;
 const MOTIVO_LARGO = `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`;
-// SQLSTATE con los que approve_request y reject_request responden en español.
-const CODIGOS_PROPIOS = new Set(['22023', 'P0002', '42501']);
+// SQLSTATE con los que approve_request, reject_request y edit_request responden en español
+// (P0001: un equipo no cabe en la ventana; trae `details` = «product_id=N»).
+const CODIGOS_PROPIOS = new Set(['22023', 'P0001', 'P0002', '42501']);
 
 type FilaAdmin = Fila & { requester_name: string | null; requester_email: string; resolved_at: string | null };
-type ErrorBase = { message?: string; code?: string };
+type ErrorBase = { message?: string; code?: string; details?: string | null };
 
 function traducir(error: ErrorBase): ErrorSolicitudes {
   if (import.meta.env.DEV) console.error(error);
@@ -107,7 +115,10 @@ function traducir(error: ErrorBase): ErrorSolicitudes {
   // Postgres también usa 42501/22023 con textos propios en inglés: esos no se muestran.
   if (/row-level security|violates|invalid input/i.test(mensaje)) return new ErrorSolicitudes(MENSAJE_ACCION);
   // Mensajes propios en español; el estado crudo («en_prestamo») se muestra con su rótulo.
-  if (error.code && CODIGOS_PROPIOS.has(error.code) && mensaje) return new ErrorSolicitudes(conRotulos(mensaje));
+  if (error.code && CODIGOS_PROPIOS.has(error.code) && mensaje) {
+    const producto = error.code === 'P0001' ? /product_id=(\d+)/.exec(error.details ?? '')?.[1] : undefined;
+    return new ErrorSolicitudes(conRotulos(mensaje), producto ? Number(producto) : null);
+  }
   return new ErrorSolicitudes(MENSAJE_ACCION);
 }
 
@@ -176,4 +187,60 @@ export async function rechazarSolicitud(id: number, motivo: string): Promise<voi
   if (caracteresVisibles(texto) < MOTIVO_MIN) throw new ErrorSolicitudes(MOTIVO_CORTO);
   if ([...texto].length > MOTIVO_MAX) throw new ErrorSolicitudes(MOTIVO_LARGO);
   await llamar('reject_request', { p_id: id, p_reason: texto });
+}
+
+// ---------------------------------------------------------------------
+// Edición por el administrador (CA-9.1 a CA-9.5, RC2-01). edit_request valida el rol,
+// el estado, la ventana y la disponibilidad en la base, en una sola transacción.
+// ---------------------------------------------------------------------
+
+export type CambiosSolicitud = {
+  /** ISO con zona (p. ej. «2026-12-20T10:00:00-05:00»). */
+  inicio: string;
+  fin: string;
+  items: { productoId: number; cantidad: number }[];
+  /** Opcional; va al historial y al aviso para la persona. */
+  motivo?: string;
+};
+
+export type SolicitudEditada = Pick<Solicitud, 'estado' | 'inicio' | 'fin' | 'items'>;
+
+// Mismos límites y textos que edit_request.
+const MAX_ITEMS = 200;
+const MAX_CANTIDAD = 1000;
+
+type RespuestaEdicion = {
+  ok: boolean; request_id: number; status: EstadoSolicitud; start_at: string; end_at: string;
+  items: { product_id: number; product: string; quantity: number }[] | null;
+};
+
+/**
+ * Cambia fechas e ítems de una solicitud pendiente o aprobada (CA-9.1); conserva su estado.
+ * Si un equipo no cabe, la base no cambia nada (CA-9.2) y el error trae `productoId`.
+ */
+export async function editarSolicitud(id: number, cambios: CambiosSolicitud): Promise<SolicitudEditada> {
+  const items = cambios.items;
+  if (items.length === 0) throw new ErrorSolicitudes('Agrega al menos un equipo a la solicitud.');
+  if (items.length > MAX_ITEMS) throw new ErrorSolicitudes(`Una solicitud puede tener como máximo ${MAX_ITEMS} equipos.`);
+  for (const i of items) {
+    if (!Number.isInteger(i.cantidad) || i.cantidad < 1) throw new ErrorSolicitudes('La cantidad debe ser al menos 1.', i.productoId);
+    if (i.cantidad > MAX_CANTIDAD) throw new ErrorSolicitudes('La cantidad es demasiado grande.', i.productoId);
+  }
+  const motivo = cambios.motivo?.trim() ?? '';
+  if ([...motivo].length > MOTIVO_MAX) throw new ErrorSolicitudes(MOTIVO_LARGO);
+
+  const r = await llamar<RespuestaEdicion | null>('edit_request', {
+    p_id: id,
+    p_start: cambios.inicio,
+    p_end: cambios.fin,
+    p_items: items.map((i) => ({ product_id: i.productoId, quantity: i.cantidad })),
+    p_reason: motivo || null,
+  });
+  if (!r?.ok) throw new ErrorSolicitudes(MENSAJE_ACCION);
+  return {
+    estado: r.status,
+    inicio: r.start_at,
+    fin: r.end_at,
+    items: (r.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
+  };
 }

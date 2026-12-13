@@ -1,4 +1,4 @@
-// api/solicitudes.ts · administración (CA-4.1 a CA-4.5, CA-4.7) contra un Supabase simulado.
+// api/solicitudes.ts · administración (CA-4.1 a CA-4.5, CA-4.7, CA-9.1 a CA-9.5) contra un Supabase simulado.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Respuesta = { data: unknown; error: unknown };
@@ -158,5 +158,82 @@ describe('rechazarSolicitud (CA-4.3)', () => {
     await api.rechazarSolicitud(42, 'da\u200bño\ts');
     await api.rechazarSolicitud(42, 'ñ'.repeat(500));
     expect(llamadas).toHaveLength(2);
+  });
+});
+
+describe('editarSolicitud (CA-9.1 a CA-9.5)', () => {
+  const CAMBIOS = {
+    inicio: '2099-01-11T14:00:00-05:00', fin: '2099-01-11T16:30:00-05:00',
+    items: [{ productoId: 10, cantidad: 2 }, { productoId: 5, cantidad: 6 }], motivo: '  Pedido del docente  ',
+  };
+
+  it('llama a edit_request con la firma documentada y devuelve la solicitud como quedó', async () => {
+    rpc = () => ok({
+      ok: true, request_id: 42, status: 'aprobada', start_at: '2099-01-11T19:00:00+00:00', end_at: '2099-01-11T21:30:00+00:00',
+      items: [{ product_id: 5, product: 'Avenger Steel Baby Stand', quantity: 6 }, { product_id: 10, product: 'Tascam DR-05', quantity: 2 }],
+    });
+    const r = await api.editarSolicitud(42, CAMBIOS);
+    expect(llamadas).toEqual([{ funcion: 'edit_request', parametros: {
+      p_id: 42, p_start: CAMBIOS.inicio, p_end: CAMBIOS.fin,
+      p_items: [{ product_id: 10, quantity: 2 }, { product_id: 5, quantity: 6 }], p_reason: 'Pedido del docente',
+    } }]);
+    expect(r).toEqual({
+      estado: 'aprobada', inicio: '2099-01-11T19:00:00+00:00', fin: '2099-01-11T21:30:00+00:00',
+      items: [{ productoId: 5, nombre: 'Avenger Steel Baby Stand', cantidad: 6 }, { productoId: 10, nombre: 'Tascam DR-05', cantidad: 2 }],
+    });
+  });
+
+  it('un motivo vacío o de espacios se envía como null', async () => {
+    rpc = () => ok({ ok: true, request_id: 42, status: 'pendiente', start_at: 'a', end_at: 'b', items: [] });
+    await api.editarSolicitud(42, { ...CAMBIOS, motivo: '   ' });
+    await api.editarSolicitud(42, { ...CAMBIOS, motivo: undefined });
+    expect(llamadas.map((l) => (l.parametros as { p_reason: unknown }).p_reason)).toEqual([null, null]);
+  });
+
+  it('CA-9.2: si un equipo no cabe, el error trae el mensaje de la base y el productoId', async () => {
+    rpc = () => ({ data: null, error: {
+      message: 'Ese equipo ya no está disponible en esas fechas. Equipo: Tascam DR-05.', code: 'P0001', details: 'product_id=10',
+    } });
+    const e = await api.editarSolicitud(42, CAMBIOS).catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(api.ErrorSolicitudes);
+    expect((e as InstanceType<typeof api.ErrorSolicitudes>).message)
+      .toBe('Ese equipo ya no está disponible en esas fechas. Equipo: Tascam DR-05.');
+    expect((e as InstanceType<typeof api.ErrorSolicitudes>).productoId).toBe(10);
+  });
+
+  it('CA-9.4 y reglas de ventana: los mensajes de la base llegan tal cual, sin productoId', async () => {
+    for (const mensaje of ['Esta solicitud ya no se puede editar.', 'El inicio debe ser en el futuro.', 'No hay cambios para guardar.']) {
+      rpc = () => falla(mensaje);
+      const e = await api.editarSolicitud(42, CAMBIOS).catch((x: unknown) => x) as InstanceType<typeof api.ErrorSolicitudes>;
+      expect(e.message).toBe(mensaje);
+      expect(e.productoId).toBeNull();
+    }
+  });
+
+  it('CA-9.5: un estudiante recibe el error de permiso de la base', async () => {
+    rpc = () => falla('Solo un administrador de COCOA puede hacer esto.', '42501');
+    await expect(api.editarSolicitud(42, CAMBIOS)).rejects.toThrow('Solo un administrador de COCOA puede hacer esto.');
+    rpc = () => falla('permission denied for function edit_request', '42501');
+    await expect(api.editarSolicitud(42, CAMBIOS)).rejects.toThrow('No tienes permiso para esta acción.');
+  });
+
+  it('valida en el cliente sin llamar a la base: lista vacía, cantidades y motivo largo', async () => {
+    await expect(api.editarSolicitud(42, { ...CAMBIOS, items: [] })).rejects.toThrow('Agrega al menos un equipo a la solicitud.');
+    await expect(api.editarSolicitud(42, { ...CAMBIOS, items: [{ productoId: 10, cantidad: 0 }] }))
+      .rejects.toThrow('La cantidad debe ser al menos 1.');
+    await expect(api.editarSolicitud(42, { ...CAMBIOS, items: [{ productoId: 10, cantidad: 1.5 }] }))
+      .rejects.toThrow('La cantidad debe ser al menos 1.');
+    await expect(api.editarSolicitud(42, { ...CAMBIOS, items: [{ productoId: 10, cantidad: 1001 }] }))
+      .rejects.toThrow('La cantidad es demasiado grande.');
+    await expect(api.editarSolicitud(42, { ...CAMBIOS, motivo: 'x'.repeat(501) }))
+      .rejects.toThrow('El motivo no puede pasar de 500 caracteres.');
+    expect(llamadas).toEqual([]);
+  });
+
+  it('sin conexión o con una respuesta inesperada, un mensaje genérico en español', async () => {
+    rpc = () => { throw new Error('Failed to fetch'); };
+    await expect(api.editarSolicitud(42, CAMBIOS)).rejects.toThrow('No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.');
+    rpc = () => ok(null);
+    await expect(api.editarSolicitud(42, CAMBIOS)).rejects.toThrow('No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.');
   });
 });
