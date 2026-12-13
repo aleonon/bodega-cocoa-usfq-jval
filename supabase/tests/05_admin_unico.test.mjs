@@ -106,24 +106,34 @@ test('(a)(b)(c)(h) deja solo el correo elegido, baja a los demás y promueve al 
 
 const DEBE_ENTRAR = 'Esa persona debe entrar primero con su código y luego volver a ejecutar esto.';
 
-test('(d) una cuenta creada con contraseña no se promueve: aborta sin cambiar nada', async () => {
+// Cambió con la contraseña temporal de Supabase Auth: antes una cuenta con
+// contraseña abortaba; ahora, si ya confirmó, se anula su contraseña y se promueve.
+const clave = async (db, id) =>
+  (await db.query('select encrypted_password from auth.users where id = $1', [id])).rows[0].encrypted_password;
+
+test('(d) una cuenta confirmada con contraseña: la anula y la promueve', async () => {
   const db = await preparar();
   const { est } = await conAdministradoresPrevios(db);
-  const id = await crearUsuario(db, OBJETIVO, { contrasena: 'hash-del-atacante' });
-  const msg = await debeFallar(fijar(db, OBJETIVO));
-  assert.equal(msg, `No se puede dejar a «${OBJETIVO}» como administrador: su cuenta se creó con contraseña (bórrala en Authentication → Users). No se cambió nada. ${DEBE_ENTRAR}`);
-  assert.deepEqual(await perfil(db, id), { email: OBJETIVO, user_type: 'docente_personal', status: 'pendiente' });
-  assert.deepEqual(await perfil(db, est), { email: ADMIN_EST, user_type: 'administrador', status: 'habilitado' });
-  assert.deepEqual(await correosAdmin(db), [ADMIN_DOC, ADMIN_EST]);
-  assert.deepEqual(await auditoria(db), []);
+  const id = await crearUsuario(db, OBJETIVO, { contrasena: 'hash-temporal' });
+  assert.deepEqual((await fijar(db, OBJETIVO)).filter((f) => f.correo === OBJETIVO), [
+    { correo: OBJETIVO, accion: 'contrasena_anulada' },
+    { correo: OBJETIVO, accion: 'agregado_a_admin_emails' },
+    { correo: OBJETIVO, accion: 'promovido_a_administrador' },
+  ]);
+  assert.equal(await clave(db, id), '');
+  assert.deepEqual(await perfil(db, id), { email: OBJETIVO, user_type: 'administrador', status: 'habilitado' });
+  assert.deepEqual(await perfil(db, est), { email: ADMIN_EST, user_type: 'estudiante', status: 'habilitado' });
+  assert.equal((await auditoria(db))[0].action, 'password_cleared');
 });
 
-test('(d) sin confirmar y con contraseña: aborta y tampoco se promueve al confirmar', async () => {
+test('(d) sin confirmar y con contraseña: aborta sin tocar la contraseña ni la lista', async () => {
   const db = await preparar();
   const id = await crearUsuario(db, OBJETIVO, { confirmado: false, contrasena: 'hash-del-atacante' });
-  assert.match(await debeFallar(fijar(db, OBJETIVO)), /su cuenta se creó con contraseña/);
+  assert.equal(await debeFallar(fijar(db, OBJETIVO)),
+    `No se puede dejar a «${OBJETIVO}» como administrador: aún no confirma su código. No se cambió nada. ${DEBE_ENTRAR}`);
   assert.deepEqual(await correosAdmin(db), []);
-  await confirmar(db, id);
+  assert.equal(await clave(db, id), 'hash-del-atacante');
+  await confirmar(db, id); // no está en admin_emails: queda pendiente
   assert.deepEqual(await perfil(db, id), { email: OBJETIVO, user_type: 'docente_personal', status: 'pendiente' });
 });
 
@@ -164,14 +174,17 @@ test('si otra cuenta pasa a administrador durante la ejecución, aborta todo', a
   assert.deepEqual(await auditoria(db), []);
 });
 
-test('(d) si el correo elegido ya era administrador pero tiene contraseña, aborta y no cambia nada', async () => {
+test('(d) si el correo elegido ya era administrador y tiene contraseña, solo la anula; repetirla no hace nada', async () => {
   const db = await preparar();
   const id = await crearUsuario(db, OBJETIVO, { contrasena: 'hash-del-atacante' });
   await db.query(`update public.profiles set user_type = 'administrador', status = 'habilitado' where id = $1`, [id]);
-  assert.match(await debeFallar(fijar(db, OBJETIVO)), /su cuenta se creó con contraseña/);
-  assert.deepEqual(await perfil(db, id), { email: OBJETIVO, user_type: 'administrador', status: 'habilitado' });
-  assert.deepEqual(await correosAdmin(db), []);
-  assert.deepEqual(await auditoria(db), []);
+  assert.deepEqual(await fijar(db, OBJETIVO), [
+    { correo: OBJETIVO, accion: 'contrasena_anulada' },
+    { correo: OBJETIVO, accion: 'agregado_a_admin_emails' },
+    { correo: OBJETIVO, accion: 'sin_cambios' },
+  ]);
+  assert.equal(await clave(db, id), '');
+  assert.deepEqual(await fijar(db, OBJETIVO), [{ correo: OBJETIVO, accion: 'sin_cambios' }]);
 });
 
 test('si el correo aún no existe o no confirma, aborta; tras entrar con su código, se promueve', async () => {

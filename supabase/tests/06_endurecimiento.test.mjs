@@ -167,8 +167,11 @@ const administradores = async (db) =>
 
 for (const [caso, preparar, motivo] of [
   ['no tiene cuenta', async () => {}, 'aún no tiene cuenta'],
-  ['la creó con contraseña', (db) => crearUsuario(db, OBJETIVO, { contrasena: 'hash-de-otro' }),
-    'su cuenta se creó con contraseña (bórrala en Authentication → Users)'],
+  // Antes: «la creó con contraseña» abortaba. Con la contraseña temporal de Supabase
+  // Auth ya no aborta si confirmó; sin confirmar, sí.
+  ['no ha confirmado (aunque tenga contraseña)',
+    (db) => crearUsuario(db, OBJETIVO, { confirmado: false, contrasena: 'hash-de-otro' }),
+    'aún no confirma su código'],
 ]) {
   test(`admin único: si el correo elegido ${caso}, aborta y el administrador actual sigue`, async () => {
     const { db } = await baseAdminUnico();

@@ -34,9 +34,11 @@ end $$;
 -- Devuelve una fila por cada cosa que hizo, para leerla en el SQL Editor.
 -- Todo ocurre en una sola transacción: si algo falla, no queda ningún cambio a
 -- medias. Si el correo elegido no puede quedar como administrador habilitado
--- (no tiene cuenta, no confirmó su código o la creó con contraseña), ABORTA
--- antes de tocar nada: nunca baja al administrador actual si el nuevo no puede
--- ocupar su lugar.
+-- (no tiene cuenta o no confirmó su código), ABORTA antes de tocar nada: nunca
+-- baja al administrador actual si el nuevo no puede ocupar su lugar.
+-- Si la cuenta ya confirmó y tiene contraseña (Supabase Auth le pone una temporal a
+-- las cuentas creadas con código), la ANULA en esta misma llamada: así nadie que haya
+-- registrado antes el correo con una contraseña suya conserva el acceso.
 create or replace function private.fijar_administrador_unico(p_email text)
 returns table (correo text, accion text)
 language plpgsql
@@ -53,7 +55,7 @@ declare
   v_fila        record;
   v_perfil      public.profiles%rowtype;
   v_confirmado  boolean := false;
-  v_sin_clave   boolean := false;
+  v_con_clave   boolean := false;
   v_impide      text;
 begin
   -- 1. Solo desde el SQL Editor. Sin GRANT, el cliente ya no puede ejecutarla;
@@ -83,19 +85,16 @@ begin
   lock table public.admin_emails in exclusive mode;
 
   -- 3. Chequeo previo, ANTES de cambiar nada: el correo elegido debe tener una
-  --    cuenta confirmada y creada SIN contraseña (con código), la misma condición
-  --    que aplicar_confirmacion. Si no, se aborta y el administrador actual sigue.
+  --    cuenta que ya confirmó su correo. Si no, se aborta y el administrador actual sigue.
   select * into v_perfil from public.profiles p where p.email = v_correo for update;
   if not found then
     v_impide := 'aún no tiene cuenta';
   else
-    select u.email_confirmed_at is not null, coalesce(u.encrypted_password, '') = ''
-      into v_confirmado, v_sin_clave
-      from auth.users u where u.id = v_perfil.id;
-    if not coalesce(v_sin_clave, false) then
-      -- Posible «toma previa»: alguien registró el correo con una contraseña suya.
-      v_impide := 'su cuenta se creó con contraseña (bórrala en Authentication → Users)';
-    elsif not coalesce(v_confirmado, false) then
+    select u.email_confirmed_at is not null, coalesce(u.encrypted_password, '') <> ''
+      into v_confirmado, v_con_clave
+      from auth.users u where u.id = v_perfil.id
+       for update;
+    if not coalesce(v_confirmado, false) then
       v_impide := 'aún no confirma su código';
     end if;
   end if;
@@ -104,7 +103,18 @@ begin
       using errcode = '55000';
   end if;
 
-  -- 4. admin_emails queda con SOLO ese correo.
+  -- 4. Anula la contraseña (temporal o de quien registró antes el correo): desde
+  --    ahora esa cuenta entra solo con código. Este UPDATE no toca email ni
+  --    email_confirmed_at, así que no dispara los triggers de 03.
+  if v_con_clave then
+    update auth.users set encrypted_password = '' where id = v_perfil.id;
+    insert into public.audit_log (actor_id, action, target_table, target_id, details)
+    values (null, 'password_cleared', 'auth.users', v_perfil.id::text,
+            jsonb_build_object('motivo', 'fijar_administrador_unico'));
+    correo := v_correo; accion := 'contrasena_anulada'; return next;
+  end if;
+
+  -- 5. admin_emails queda con SOLO ese correo.
   for v_fila in
     with borrados as (
       delete from public.admin_emails a where a.email <> v_correo returning a.email
@@ -125,7 +135,7 @@ begin
     correo := v_correo; accion := 'agregado_a_admin_emails'; return next;
   end if;
 
-  -- 5. Cualquier otro administrador vuelve al tipo de su dominio; conserva su status.
+  -- 6. Cualquier otro administrador vuelve al tipo de su dominio; conserva su status.
   for v_fila in
     select p.id, p.email, p.status from public.profiles p
      where p.user_type = 'administrador' and p.email <> v_correo
@@ -145,7 +155,7 @@ begin
     correo := v_fila.email; accion := 'quitado_rol_administrador'; return next;
   end loop;
 
-  -- 6. El correo elegido queda administrador habilitado.
+  -- 7. El correo elegido queda administrador habilitado.
   if v_perfil.user_type = 'administrador' and v_perfil.status = 'habilitado' then
     correo := v_correo; accion := 'sin_cambios'; return next;
   else
@@ -160,7 +170,7 @@ begin
     correo := v_correo; accion := 'promovido_a_administrador'; return next;
   end if;
 
-  -- 7. Comprobación final. Si el correo elegido no quedó administrador
+  -- 8. Comprobación final. Si el correo elegido no quedó administrador
   --    habilitado, se aborta todo (segunda barrera del chequeo previo).
   if not exists (select 1 from public.profiles p
                   where p.email = v_correo
