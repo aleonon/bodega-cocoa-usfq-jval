@@ -24,7 +24,7 @@
   accent-color: var(--color-coal);
   cursor: inherit;
 }
-.casilla:focus-visible { outline: var(--border-width-strong) solid var(--focus-ring); outline-offset: var(--space-1); }
+.casilla:focus-visible { outline: var(--focus-ring-width) solid var(--focus-ring); outline-offset: var(--focus-ring-offset); }
 
 .nombre { font-weight: var(--weight-semibold); overflow-wrap: anywhere; }
 .cantidad { color: var(--color-muted); white-space: nowrap; }

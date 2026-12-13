@@ -264,35 +264,49 @@ export async function editarSolicitud(id: number, cambios: CambiosSolicitud): Pr
 // validan el rol, el estado y que el checklist esté completo, en la base.
 // ---------------------------------------------------------------------
 
-export type ResultadoEntrega = { estado: 'en_prestamo'; entregadaEn: string; entregadaPor: string | null };
+export type ItemMarcado = { productoId: number; cantidad: number };
+/** Lo que quedó registrado al entregar: con esto se arma el PDF (CA-10.3), no con la copia en pantalla. */
+export type ResultadoEntrega = {
+  estado: 'en_prestamo'; entregadaEn: string; entregadaPor: string | null;
+  inicio: string; fin: string; items: ItemSolicitud[];
+};
 export type ResultadoDevolucion = { estado: 'devuelta'; recibidaEn: string; recibidaPor: string | null };
 
-type RespuestaEntrega = { ok: boolean; status: string; delivered_at: string; delivered_by_name: string | null };
+type RespuestaEntrega = {
+  ok: boolean; status: string; delivered_at: string; delivered_by_name: string | null;
+  start_at: string; end_at: string; items: { product_id: number; product: string; quantity: number }[] | null;
+};
 type RespuestaDevolucion = { ok: boolean; status: string; returned_at: string; returned_by_name: string | null };
 
-/** Productos marcados sin repetir; la base exige que sean exactamente los de la solicitud. */
-function marcadosValidos(marcados: number[], que: string): number[] {
-  const unicos = [...new Set(marcados)];
-  if (unicos.length === 0) throw new ErrorSolicitudes(`Marca todos los equipos antes de confirmar ${que}.`);
-  return unicos;
+/**
+ * Ítems marcados con su cantidad. La base exige que coincidan EXACTAMENTE con los de la
+ * solicitud: si alguien la editó mientras se revisaba, responde «no coincide, recarga».
+ */
+function marcadosValidos(marcados: ItemMarcado[], que: string) {
+  if (marcados.length === 0) throw new ErrorSolicitudes(`Marca todos los equipos antes de confirmar ${que}.`);
+  return marcados.map((i) => ({ product_id: i.productoId, quantity: i.cantidad }));
 }
 
 /**
- * Entrega la solicitud aprobada (CA-10.2): pasa a «En préstamo». `marcados` son los
- * productos del checklist; si falta uno, la base responde con un error en español.
+ * Entrega la solicitud aprobada (CA-10.2): pasa a «En préstamo». `marcados` son los ítems
+ * del checklist con su cantidad; si falta uno o no coinciden, la base responde en español.
  */
-export async function entregarSolicitud(id: number, marcados: number[]): Promise<ResultadoEntrega> {
+export async function entregarSolicitud(id: number, marcados: ItemMarcado[]): Promise<ResultadoEntrega> {
   const r = await llamar<RespuestaEntrega | null>('deliver_request', {
-    p_id: id, p_checked_product_ids: marcadosValidos(marcados, 'la entrega'),
+    p_id: id, p_checked_items: marcadosValidos(marcados, 'la entrega'),
   });
   if (!r?.ok) throw new ErrorSolicitudes(MENSAJE_ACCION);
-  return { estado: 'en_prestamo', entregadaEn: r.delivered_at, entregadaPor: r.delivered_by_name };
+  return {
+    estado: 'en_prestamo', entregadaEn: r.delivered_at, entregadaPor: r.delivered_by_name,
+    inicio: r.start_at, fin: r.end_at,
+    items: (r.items ?? []).map((i) => ({ productoId: i.product_id, nombre: i.product, cantidad: i.quantity })),
+  };
 }
 
 /** Recibe la devolución de una solicitud en préstamo (CA-10.4): pasa a «Devuelta» y libera sus unidades. */
-export async function registrarDevolucion(id: number, marcados: number[]): Promise<ResultadoDevolucion> {
+export async function registrarDevolucion(id: number, marcados: ItemMarcado[]): Promise<ResultadoDevolucion> {
   const r = await llamar<RespuestaDevolucion | null>('return_request', {
-    p_id: id, p_checked_product_ids: marcadosValidos(marcados, 'la devolución'),
+    p_id: id, p_checked_items: marcadosValidos(marcados, 'la devolución'),
   });
   if (!r?.ok) throw new ErrorSolicitudes(MENSAJE_ACCION);
   return { estado: 'devuelta', recibidaEn: r.returned_at, recibidaPor: r.returned_by_name };

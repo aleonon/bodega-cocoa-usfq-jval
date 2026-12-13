@@ -10,11 +10,12 @@ const MARGEN = 20;
 const UTIL = ANCHO - 2 * MARGEN;
 const COL_CANTIDAD = 30;
 const LINEA = 6;
-// Carbón y gris de DESIGN.md (texto sobre blanco, contraste alto al imprimir).
+// Colores de tokens.css en RGB (jsPDF no lee CSS): --color-coal y --color-muted.
 const CARBON: [number, number, number] = [30, 30, 30];
-const GRIS: [number, number, number] = [90, 90, 90];
+const GRIS: [number, number, number] = [102, 99, 93];
 
-export async function descargarPdfEntrega(c: ComprobanteEntrega): Promise<void> {
+/** Dibuja el comprobante y devuelve el documento de jsPDF, sin descargarlo (se prueba aparte). */
+export async function dibujarPdfEntrega(c: ComprobanteEntrega) {
   const { jsPDF } = await import('jspdf');
   const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   doc.setProperties({ title: `${c.titulo} · ${c.subtitulo}`, creator: 'Bodega COCOA' });
@@ -101,6 +102,11 @@ export async function descargarPdfEntrega(c: ComprobanteEntrega): Promise<void> 
   const pie: string[] = doc.splitTextToSize(c.pie, UTIL);
   saltoSiHaceFalta(pie.length * 5);
   doc.text(pie, MARGEN, y);
+  return doc;
+}
 
+/** Dibuja el comprobante y lo descarga con su nombre (entrega-<código>-<fecha>.pdf). */
+export async function descargarPdfEntrega(c: ComprobanteEntrega): Promise<void> {
+  const doc = await dibujarPdfEntrega(c);
   doc.save(c.nombreArchivo);
 }

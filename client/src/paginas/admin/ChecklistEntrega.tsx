@@ -3,7 +3,7 @@
 // todo esté marcado. La base vuelve a exigir el checklist completo (deliver_request,
 // return_request): esto es solo la ayuda en pantalla.
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import type { SolicitudAdmin } from '../../api/solicitudes';
+import type { ItemMarcado, SolicitudAdmin } from '../../api/solicitudes';
 import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
 import estilos from './ChecklistEntrega.module.css';
@@ -17,7 +17,8 @@ type Props = {
   ocupada: boolean;
   /** Hay una acción en curso en cualquier tarjeta. */
   bloqueada: boolean;
-  onConfirmar: (marcados: number[]) => void;
+  /** Los ítems marcados con su cantidad: la base comprueba que sigan siendo los de la solicitud. */
+  onConfirmar: (marcados: ItemMarcado[]) => void;
   onCancelar: () => void;
 };
 
@@ -43,6 +44,8 @@ export function ChecklistEntrega({ solicitud: s, modo, ocupada, bloqueada, onCon
   const textos = TEXTOS[modo];
   const [marcados, setMarcados] = useState<ReadonlySet<number>>(() => new Set());
   const titulo = useRef<HTMLParagraphElement>(null);
+  const botonConfirmar = useRef<HTMLButtonElement>(null);
+  const enfocarConfirmar = useRef(false);
 
   // Al abrir, el foco va al título del checklist.
   useEffect(() => { titulo.current?.focus(); }, []);
@@ -50,6 +53,12 @@ export function ChecklistEntrega({ solicitud: s, modo, ocupada, bloqueada, onCon
   const total = s.items.length;
   const hechos = s.items.filter((i) => marcados.has(i.productoId)).length;
   const completo = total > 0 && hechos === total;
+
+  // «Marcar todo» se desactiva al marcar todo: el foco pasa a «Confirmar» en vez de perderse.
+  useEffect(() => {
+    if (completo && enfocarConfirmar.current) botonConfirmar.current?.focus();
+    enfocarConfirmar.current = false;
+  }, [completo]);
 
   const alternar = (productoId: number, marcado: boolean) => setMarcados((m) => {
     const nuevo = new Set(m);
@@ -61,7 +70,7 @@ export function ChecklistEntrega({ solicitud: s, modo, ocupada, bloqueada, onCon
     e.preventDefault();
     if (!completo || bloqueada) return;
     titulo.current?.focus(); // el botón se desactiva mientras corre: el foco no se pierde
-    onConfirmar(s.items.map((i) => i.productoId));
+    onConfirmar(s.items.map((i) => ({ productoId: i.productoId, cantidad: i.cantidad })));
   }
   const conEscape = (e: KeyboardEvent) => {
     if (e.key === 'Escape' && !ocupada) { e.preventDefault(); onCancelar(); }
@@ -95,10 +104,10 @@ export function ChecklistEntrega({ solicitud: s, modo, ocupada, bloqueada, onCon
 
       <div className={formulario.acciones}>
         <Boton variante="secundario" disabled={completo || ocupada}
-          onClick={() => setMarcados(new Set(s.items.map((i) => i.productoId)))}>
+          onClick={() => { enfocarConfirmar.current = true; setMarcados(new Set(s.items.map((i) => i.productoId))); }}>
           Marcar todo
         </Boton>
-        <Boton type="submit" cargando={ocupada} textoCargando={textos.cargando}
+        <Boton ref={botonConfirmar} type="submit" cargando={ocupada} textoCargando={textos.cargando}
           disabled={!completo || (bloqueada && !ocupada)} aria-describedby={`${id}-resumen`}>
           {textos.confirmar}
         </Boton>

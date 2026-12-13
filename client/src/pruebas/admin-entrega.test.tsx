@@ -51,6 +51,11 @@ const solicitud = (cambios: Partial<SolicitudAdmin> = {}): SolicitudAdmin => ({
 });
 const ENTREGADA = { entregadaEn: '2099-01-10T15:20:00Z', entregadaPor: 'Admin COCOA' };
 const EN_PRESTAMO = solicitud({ estado: 'en_prestamo', ...ENTREGADA });
+/** Respuesta de entregarSolicitud: lo que quedó registrado en la base. */
+const RESPUESTA_ENTREGA = {
+  estado: 'en_prestamo' as const, ...ENTREGADA, inicio: solicitud().inicio, fin: solicitud().fin, items: solicitud().items,
+};
+const MARCADOS = [{ productoId: 2, cantidad: 2 }, { productoId: 3, cantidad: 1 }];
 
 beforeEach(() => {
   vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(perfil);
@@ -119,6 +124,8 @@ describe('CA-10.2 · confirmar solo con todo marcado', () => {
     for (const c of within(f).getAllByRole('checkbox')) expect(c).toBeChecked();
     expect(confirmar).toBeEnabled();
     expect(within(f).getByRole('button', { name: 'Marcar todo' })).toBeDisabled();
+    // «Marcar todo» se desactiva: el foco pasa a «Confirmar entrega» en vez de perderse.
+    expect(confirmar).toHaveFocus();
     expect(within(f).getByText('2 de 2 marcados')).toBeInTheDocument();
   });
 
@@ -138,9 +145,9 @@ describe('CA-10.2 · confirmar solo con todo marcado', () => {
     expect(within(checklist(t)).getByRole('button', { name: /Entregando/ })).toBeDisabled();
     for (const c of within(checklist(t)).getAllByRole('checkbox')) expect(c).toBeDisabled();
     expect(api.entregarSolicitud).toHaveBeenCalledTimes(1);
-    expect(api.entregarSolicitud).toHaveBeenCalledWith(42, [2, 3]);
+    expect(api.entregarSolicitud).toHaveBeenCalledWith(42, MARCADOS);
 
-    terminar({ estado: 'en_prestamo', ...ENTREGADA });
+    terminar(RESPUESTA_ENTREGA);
     expect(await screen.findByText(/Solicitud #42 entregada: está «En préstamo»\. Se descargó el comprobante en PDF\./))
       .toBeInTheDocument();
     expect(descargarPdfEntrega).toHaveBeenCalledTimes(1);
@@ -190,7 +197,7 @@ describe('CA-10.2 · confirmar solo con todo marcado', () => {
   });
 
   it('si el PDF falla, la entrega ya quedó hecha y se avisa que se puede volver a generar', async () => {
-    vi.mocked(api.entregarSolicitud).mockResolvedValue({ estado: 'en_prestamo', ...ENTREGADA });
+    vi.mocked(api.entregarSolicitud).mockResolvedValue(RESPUESTA_ENTREGA);
     vi.mocked(descargarPdfEntrega).mockRejectedValue(new Error('no cargó jsPDF'));
     vi.mocked(api.listarSolicitudesAdmin).mockResolvedValueOnce([solicitud()]).mockResolvedValue([EN_PRESTAMO]);
     const usuario = userEvent.setup();
@@ -286,7 +293,7 @@ describe('CA-10.4 · devolución con el mismo checklist', () => {
     await usuario.click(confirmar);
 
     expect(await screen.findByText('Solicitud #42 devuelta. Sus unidades quedan libres.')).toBeInTheDocument();
-    expect(api.registrarDevolucion).toHaveBeenCalledWith(42, [2, 3]);
+    expect(api.registrarDevolucion).toHaveBeenCalledWith(42, MARCADOS);
     expect(descargarPdfEntrega).not.toHaveBeenCalled(); // sin PDF de devolución
     const despues = await tarjeta(usuario);
     expect(within(despues).getByText('Devuelta')).toBeInTheDocument();
@@ -305,5 +312,68 @@ describe('CA-10.4 · devolución con el mismo checklist', () => {
     await usuario.click(within(checklist(t)).getByRole('button', { name: 'Confirmar devolución' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('La solicitud está «Devuelta» y no se puede recibir.');
     await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
+  });
+});
+
+describe('hallazgos de la revisión: lista vieja, PDF con lo registrado y PDF en curso', () => {
+  it('el PDF se arma con lo que registró la base, no con la copia en pantalla', async () => {
+    // Otra persona editó la solicitud: la base devuelve 3 Tascam y otra hora de devolución.
+    vi.mocked(api.entregarSolicitud).mockResolvedValue({
+      ...RESPUESTA_ENTREGA, fin: '2099-01-10T19:00:00Z', items: [{ productoId: 2, nombre: 'Tascam DR-40', cantidad: 3 }],
+    });
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValueOnce([solicitud()]).mockResolvedValue([EN_PRESTAMO]);
+    const usuario = userEvent.setup();
+    montar();
+    const t = await tarjeta(usuario);
+    await usuario.click(within(t).getByRole('button', { name: 'Entregar' }));
+    await usuario.click(within(checklist(t)).getByRole('button', { name: 'Marcar todo' }));
+    await usuario.click(within(checklist(t)).getByRole('button', { name: 'Confirmar entrega' }));
+    await waitFor(() => expect(descargarPdfEntrega).toHaveBeenCalledTimes(1));
+    const c = vi.mocked(descargarPdfEntrega).mock.calls[0]![0] as ComprobanteEntrega;
+    expect(c.filas).toEqual([['Tascam DR-40', '3']]);
+    expect(Object.fromEntries(c.datos)['Devolución']).toMatch(/14:00$/);
+  });
+
+  for (const mensaje of [
+    'La lista marcada no coincide con los equipos de la solicitud. Recarga e inténtalo de nuevo.',
+    'Marca todos los equipos antes de confirmar la entrega.',
+    'La ventana de esta solicitud ya terminó. Edita sus fechas antes de entregarla.',
+  ]) {
+    it(`si la base responde «${mensaje.slice(0, 40)}…», el checklist viejo se cierra y la lista se recarga`, async () => {
+      vi.mocked(api.entregarSolicitud).mockRejectedValue(new api.ErrorSolicitudes(mensaje));
+      const usuario = userEvent.setup();
+      montar();
+      const t = await tarjeta(usuario);
+      await usuario.click(within(t).getByRole('button', { name: 'Entregar' }));
+      await usuario.click(within(checklist(t)).getByRole('button', { name: 'Marcar todo' }));
+      await usuario.click(within(checklist(t)).getByRole('button', { name: 'Confirmar entrega' }));
+      expect(await screen.findByRole('alert')).toHaveTextContent(mensaje);
+      await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
+      await waitFor(() => expect(api.listarSolicitudesAdmin).toHaveBeenCalledTimes(2));
+    });
+  }
+
+  it('mientras se genera el PDF de la entrega, el aviso tiene el foco y «Descargar PDF» no genera otro', async () => {
+    let terminarPdf!: () => void;
+    vi.mocked(descargarPdfEntrega).mockReturnValueOnce(new Promise((ok) => { terminarPdf = () => ok(undefined); }));
+    vi.mocked(api.entregarSolicitud).mockResolvedValue(RESPUESTA_ENTREGA);
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValueOnce([solicitud()]).mockResolvedValue([EN_PRESTAMO]);
+    const usuario = userEvent.setup();
+    montar();
+    const t = await tarjeta(usuario);
+    await usuario.click(within(t).getByRole('button', { name: 'Entregar' }));
+    await usuario.click(within(checklist(t)).getByRole('button', { name: 'Marcar todo' }));
+    await usuario.click(within(checklist(t)).getByRole('button', { name: 'Confirmar entrega' }));
+
+    const aviso = await screen.findByText(/Generando el comprobante en PDF…/);
+    expect(aviso.closest('[role="status"]')).toHaveFocus();
+    const descargar = await within(t).findByRole('button', { name: /Generando PDF/ });
+    expect(descargar).toBeDisabled();
+    await usuario.click(descargar);
+    expect(descargarPdfEntrega).toHaveBeenCalledTimes(1);
+
+    terminarPdf();
+    expect(await screen.findByText(/Se descargó el comprobante en PDF\./)).toBeInTheDocument();
+    expect(within(t).getByRole('button', { name: 'Descargar PDF' })).toBeEnabled();
   });
 });

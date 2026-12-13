@@ -250,18 +250,28 @@ describe('entrega y devolución (CA-10.1 a CA-10.5)', () => {
     expect(s).toMatchObject({ entregadaPor: 'Admin COCOA', entregadaEn: 'e', recibidaPor: 'Otra Admin', recibidaEn: 'd' });
   });
 
-  it('entregarSolicitud llama a deliver_request con los productos marcados, sin repetir', async () => {
-    rpc = () => ok({ ok: true, status: 'en_prestamo', delivered_at: '2099-01-10T15:30:00Z', delivered_by_name: 'Admin COCOA' });
-    expect(await api.entregarSolicitud(42, [2, 3, 2])).toEqual({
-      estado: 'en_prestamo', entregadaEn: '2099-01-10T15:30:00Z', entregadaPor: 'Admin COCOA',
+  const MARCADOS = [{ productoId: 2, cantidad: 2 }, { productoId: 3, cantidad: 1 }];
+
+  it('entregarSolicitud manda los ítems marcados con su cantidad y devuelve lo registrado', async () => {
+    rpc = () => ok({
+      ok: true, status: 'en_prestamo', delivered_at: '2099-01-10T15:30:00Z', delivered_by_name: 'Admin COCOA',
+      start_at: 'i', end_at: 'f', items: [{ product_id: 2, product: 'Tascam DR-40', quantity: 2 }],
     });
-    expect(llamadas).toEqual([{ funcion: 'deliver_request', parametros: { p_id: 42, p_checked_product_ids: [2, 3] } }]);
+    expect(await api.entregarSolicitud(42, MARCADOS)).toEqual({
+      estado: 'en_prestamo', entregadaEn: '2099-01-10T15:30:00Z', entregadaPor: 'Admin COCOA',
+      inicio: 'i', fin: 'f', items: [{ productoId: 2, nombre: 'Tascam DR-40', cantidad: 2 }],
+    });
+    expect(llamadas).toEqual([{ funcion: 'deliver_request', parametros: {
+      p_id: 42, p_checked_items: [{ product_id: 2, quantity: 2 }, { product_id: 3, quantity: 1 }],
+    } }]);
   });
 
-  it('registrarDevolucion llama a return_request', async () => {
+  it('registrarDevolucion llama a return_request con los ítems marcados', async () => {
     rpc = () => ok({ ok: true, status: 'devuelta', returned_at: 'd', returned_by_name: null });
-    expect(await api.registrarDevolucion(42, [3, 2])).toEqual({ estado: 'devuelta', recibidaEn: 'd', recibidaPor: null });
-    expect(llamadas).toEqual([{ funcion: 'return_request', parametros: { p_id: 42, p_checked_product_ids: [3, 2] } }]);
+    expect(await api.registrarDevolucion(42, MARCADOS)).toEqual({ estado: 'devuelta', recibidaEn: 'd', recibidaPor: null });
+    expect(llamadas).toEqual([{ funcion: 'return_request', parametros: {
+      p_id: 42, p_checked_items: [{ product_id: 2, quantity: 2 }, { product_id: 3, quantity: 1 }],
+    } }]);
   });
 
   it('sin nada marcado no llama a la base', async () => {
@@ -272,22 +282,24 @@ describe('entrega y devolución (CA-10.1 a CA-10.5)', () => {
 
   it('el error de estado llega en español con el rótulo legible', async () => {
     rpc = () => falla('La solicitud está «en_prestamo» y no se puede entregar.');
-    await expect(api.entregarSolicitud(42, [2])).rejects.toThrow('La solicitud está «En préstamo» y no se puede entregar.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('La solicitud está «En préstamo» y no se puede entregar.');
     rpc = () => falla('La solicitud está «aprobada» y no se puede recibir.');
-    await expect(api.registrarDevolucion(42, [2])).rejects.toThrow('La solicitud está «Aprobada» y no se puede recibir.');
+    await expect(api.registrarDevolucion(42, MARCADOS)).rejects.toThrow('La solicitud está «Aprobada» y no se puede recibir.');
     rpc = () => falla('Marca todos los equipos antes de confirmar la entrega.');
-    await expect(api.entregarSolicitud(42, [2])).rejects.toThrow('Marca todos los equipos antes de confirmar la entrega.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('Marca todos los equipos antes de confirmar la entrega.');
+    rpc = () => falla('La ventana de esta solicitud ya terminó. Edita sus fechas antes de entregarla.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('La ventana de esta solicitud ya terminó.');
   });
 
   it('CA-10.5: un estudiante recibe el error de permiso de la base', async () => {
     rpc = () => falla('Solo un administrador de COCOA puede hacer esto.', '42501');
-    await expect(api.entregarSolicitud(42, [2])).rejects.toThrow('Solo un administrador de COCOA puede hacer esto.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('Solo un administrador de COCOA puede hacer esto.');
     rpc = () => falla('permission denied for function deliver_request', '42501');
-    await expect(api.entregarSolicitud(42, [2])).rejects.toThrow('No tienes permiso para esta acción.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('No tienes permiso para esta acción.');
   });
 
   it('una respuesta sin ok se trata como error genérico', async () => {
     rpc = () => ok(null);
-    await expect(api.entregarSolicitud(42, [2])).rejects.toThrow('No pudimos completar esta acción.');
+    await expect(api.entregarSolicitud(42, MARCADOS)).rejects.toThrow('No pudimos completar esta acción.');
   });
 });

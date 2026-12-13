@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   aprobarSolicitud, editarSolicitud, entregarSolicitud, ErrorSolicitudes, listarSolicitudesAdmin,
-  rechazarSolicitud, registrarDevolucion, type CambiosSolicitud, type EstadoSolicitud, type SolicitudAdmin,
+  rechazarSolicitud, registrarDevolucion, type CambiosSolicitud, type EstadoSolicitud, type ItemMarcado,
+  type SolicitudAdmin,
 } from '../../api/solicitudes';
 import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
@@ -33,8 +34,9 @@ const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión
 const MENSAJE_EDITADA = 'Solicitud actualizada.';
 // edit_request responde esto si la solicitud cambió de estado (CA-9.4): se cierra el formulario.
 const NO_EDITABLE = 'Esta solicitud ya no se puede editar.';
-// deliver_request / return_request: el estado cambió (otra persona, otra pestaña): se cierra el checklist.
-const ESTADO_CAMBIO = /^La solicitud está «/;
+// deliver_request / return_request: la solicitud cambió (estado, ítems o fechas, por otra persona u
+// otra pestaña) o su ventana terminó. El checklist en pantalla ya no sirve: se cierra y se recarga.
+const CHECKLIST_VIEJO = /^(La solicitud está «|La lista marcada no coincide|Marca todos los equipos|La ventana de esta solicitud ya terminó)/;
 const ERROR_PDF = 'No pudimos generar el comprobante en PDF. Usa «Descargar PDF» para intentarlo de nuevo.';
 
 type Filtro = 'pendientes' | 'todas';
@@ -191,7 +193,7 @@ function BandejaSolicitudes() {
    * CA-10.2 y CA-10.4: confirma la entrega o la devolución con el checklist completo. Tras
    * entregar, genera el PDF (CA-10.3); si el PDF falla, la entrega ya quedó hecha y se avisa.
    */
-  async function confirmarChecklist(s: SolicitudAdmin, modo: 'entregar' | 'recibir', marcados: number[]) {
+  async function confirmarChecklist(s: SolicitudAdmin, modo: 'entregar' | 'recibir', marcados: ItemMarcado[]) {
     if (enCurso.current) return;
     enCurso.current = true;
     const id = s.id;
@@ -201,7 +203,11 @@ function BandejaSolicitudes() {
       let actualizada: SolicitudAdmin;
       if (modo === 'entregar') {
         const r = await entregarSolicitud(id, marcados);
-        actualizada = { ...s, estado: r.estado, entregadaEn: r.entregadaEn, entregadaPor: r.entregadaPor };
+        // Ventana e ítems como quedaron registrados en la base (no la copia en pantalla).
+        actualizada = {
+          ...s, estado: r.estado, entregadaEn: r.entregadaEn, entregadaPor: r.entregadaPor,
+          inicio: r.inicio, fin: r.fin, items: r.items,
+        };
       } else {
         const r = await registrarDevolucion(id, marcados);
         actualizada = { ...s, estado: r.estado, recibidaEn: r.recibidaEn, recibidaPor: r.recibidaPor };
@@ -212,18 +218,27 @@ function BandejaSolicitudes() {
       if (modo === 'recibir') {
         setResultado({ tono: 'exito', id, texto: `Solicitud #${id} devuelta. Sus unidades quedan libres.` });
       } else {
+        const entregada = `Solicitud #${id} entregada: está «En préstamo».`;
+        // El aviso aparece (y recibe el foco) antes de esperar a jsPDF; «Descargar PDF» queda
+        // bloqueado mientras tanto para no generar dos comprobantes.
+        setResultado({ tono: 'exito', id, texto: `${entregada} Generando el comprobante en PDF…` });
+        pdfEnCurso.current = true;
+        setGenerando(id);
         try {
           await generarPdf(actualizada);
-          setResultado({ tono: 'exito', id, texto: `Solicitud #${id} entregada: está «En préstamo». Se descargó el comprobante en PDF.` });
+          setResultado({ tono: 'exito', id, texto: `${entregada} Se descargó el comprobante en PDF.` });
         } catch (e) {
           if (import.meta.env.DEV) console.error(e);
-          setResultado({ tono: 'advertencia', id, texto: `Solicitud #${id} entregada: está «En préstamo». ${ERROR_PDF}` });
+          setResultado({ tono: 'advertencia', id, texto: `${entregada} ${ERROR_PDF}` });
+        } finally {
+          pdfEnCurso.current = false;
+          setGenerando(null);
         }
       }
     } catch (e) {
-      // El checklist queda abierto con lo marcado, salvo que la solicitud ya cambió de estado.
+      // El checklist queda abierto con lo marcado (p. ej. sin red), salvo que ya no sirva.
       setResultado({ tono: 'error', id, texto: mensajeDe(e) });
-      if (ESTADO_CAMBIO.test(mensajeDe(e))) setAbierta(null);
+      if (CHECKLIST_VIEJO.test(mensajeDe(e))) setAbierta(null);
     }
     try {
       await cargar(true);
@@ -320,7 +335,7 @@ type PropsTarjeta = {
   onAprobar: () => void;
   onRechazar: (motivo: string) => void;
   onEditar: (cambios: CambiosSolicitud) => Promise<void>;
-  onChecklist: (modo: 'entregar' | 'recibir', marcados: number[]) => void;
+  onChecklist: (modo: 'entregar' | 'recibir', marcados: ItemMarcado[]) => void;
   onDescargarPdf: () => void;
 };
 
