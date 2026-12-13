@@ -19,8 +19,10 @@
 --      asignación de unidades compartida con 06_editar_solicitud.sql).
 --   6. RPC del carrito: get_cart, add_to_cart, remove_from_cart, set_cart_window.
 --   7. RPC de disponibilidad y envío: get_availability, expire_requests, submit_request.
---   8. RPC del administrador: approve_request, reject_request.
---   9. Vistas admin_requests y my_requests.
+--   8. RPC del administrador: approve_request, reject_request (la edición está
+--      en 06_editar_solicitud.sql; la entrega y la devolución, en 06b_entrega.sql).
+--   9. Vistas admin_requests y my_requests (con las columnas de entrega y
+--      devolución al final).
 --  10. RLS, GRANT y triggers de segunda barrera.
 --
 --  Reglas clave:
@@ -134,6 +136,16 @@ create table if not exists public.requests (
   resolved_at       timestamptz,
   constraint requests_fin_despues check (end_at > start_at)
 );
+-- Entrega y devolución (CA-10.2, CA-10.4): las llenan SOLO deliver_request y
+-- return_request (06b_entrega.sql). Se agregan aquí porque las vistas de la
+-- sección 9 las exponen. Sin CHECK que las ate al estado: filas anteriores o
+-- cambiadas a mano desde el SQL Editor podrían no cumplirlo.
+alter table public.requests add column if not exists delivered_by uuid
+  references public.profiles (id) on delete set null;
+alter table public.requests add column if not exists delivered_at timestamptz;
+alter table public.requests add column if not exists returned_by uuid
+  references public.profiles (id) on delete set null;
+alter table public.requests add column if not exists returned_at timestamptz;
 create index if not exists requests_user_idx on public.requests (user_id);
 create index if not exists requests_pendientes_idx on public.requests (start_at)
   where status = 'pendiente';
@@ -223,7 +235,8 @@ alter table public.email_outbox drop constraint if exists email_outbox_kind_chec
 alter table public.email_outbox add constraint email_outbox_kind_check
   check (kind in ('account_pending', 'account_approved', 'account_rejected', 'account_disabled',
                   'request_submitted', 'request_approved', 'request_rejected',
-                  'request_edited'));  -- request_edited: lo usa 06_editar_solicitud.sql
+                  'request_edited',      -- lo usa 06_editar_solicitud.sql
+                  'request_delivered')); -- lo usa 06b_entrega.sql
 
 -- ---------------------------------------------------------------------
 -- 5. Funciones privadas (no se exponen a la Data API)
@@ -1089,9 +1102,19 @@ select r.id,
                                              'quantity', ri.quantity) order by p.name)
            from public.request_items ri
            join public.products p on p.id = ri.product_id
-          where ri.request_id = r.id), '[]'::jsonb) as items
+          where ri.request_id = r.id), '[]'::jsonb) as items,
+       -- Entrega y devolución (06b). AL FINAL: `create or replace view` solo
+       -- permite agregar columnas después de las que ya había.
+       r.delivered_by,
+       pe.full_name as delivered_by_name,
+       r.delivered_at,
+       r.returned_by,
+       pd.full_name as returned_by_name,
+       r.returned_at
   from public.requests r
   join public.profiles pr on pr.id = r.user_id
+  left join public.profiles pe on pe.id = r.delivered_by
+  left join public.profiles pd on pd.id = r.returned_by
  where (select private.is_admin());
 
 -- Solicitudes de la persona que consulta, con su estado.
@@ -1119,7 +1142,11 @@ select r.id,
                                              'quantity', ri.quantity) order by p.name)
            from public.request_items ri
            join public.products p on p.id = ri.product_id
-          where ri.request_id = r.id), '[]'::jsonb) as items
+          where ri.request_id = r.id), '[]'::jsonb) as items,
+       -- Cuándo se entregó y se recibió (06b), al final. Quién lo hizo NO se
+       -- expone a la persona (tampoco resolved_by): es dato de otra cuenta.
+       r.delivered_at,
+       r.returned_at
   from public.requests r
  where r.user_id = (select auth.uid());
 
