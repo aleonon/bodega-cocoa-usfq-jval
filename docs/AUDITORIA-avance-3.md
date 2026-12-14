@@ -1,6 +1,6 @@
 # Auditoría final — specs 01 y 02
 
-> Criterios de [`docs/specs/01-recorrido-2-dic.md`](specs/01-recorrido-2-dic.md) (31) y de [`docs/specs/02-ajustes-cliente.md`](specs/02-ajustes-cliente.md) (36). Actualizada el **13 de diciembre de 2026**. El archivo conserva su nombre (`AUDITORIA-avance-3.md`) para no romper enlaces.
+> Criterios de [`docs/specs/01-recorrido-2-dic.md`](specs/01-recorrido-2-dic.md) (31) y de [`docs/specs/02-ajustes-cliente.md`](specs/02-ajustes-cliente.md) (36). Actualizada el **14 de diciembre de 2026**. El archivo conserva su nombre (`AUDITORIA-avance-3.md`) para no romper enlaces.
 > Lo que quedó fuera o diferido está en [`pendientes.md`](pendientes.md). El guion de la demostración, en [`ensayo-demo.md`](ensayo-demo.md).
 
 ## Cómo leer esta tabla
@@ -10,6 +10,7 @@
 | **cumple** | Pruebas automáticas cubren **todo** el texto del criterio, el nombre de la prueba está en «Evidencia» y pasó en la corrida de abajo. Además, si la tabla «Verificación» de la spec 01 pide un recorrido, este se hizo. Las pruebas de SQL corren en PGlite con roles simulados (`anon`, `authenticated`, administrador); las del cliente usan la API simulada |
 | **parcial** | Una parte tiene evidencia y otra no. La columna dice cuál falta |
 | **no cumple** | El sistema hace otra cosa que lo que dice el criterio |
+| **reemplazado** | Una decisión RC2 aprobada cambió el criterio; lo cubren los criterios que lo reemplazan |
 | **no entró** | No hay código |
 | **pendiente de probar en el sitio real** | Una parte del criterio solo se ve con el sitio publicado, el correo real o varias sesiones a la vez, **o** la spec pide un recorrido en el navegador o una consulta en el proyecto real que nadie ha hecho. Las pruebas automáticas pueden estar todas en verde. Al final está el paso exacto; quien lo haga lo tacha (`~~…~~`) con fecha y nombre |
 
@@ -59,7 +60,7 @@ Abreviaturas de la evidencia: **SQL** = `supabase/tests/<archivo>.test.mjs` («n
 | CA-4.1 | SQL `04_reservas` («CA-4.1: el administrador ve solicitante, fechas e ítems en admin_requests»). UI `admin-solicitudes.test.tsx` («muestra solicitante, ventana, ítems y estado…») | cumple |
 | CA-4.2 | SQL `04_reservas` («CA-4.2: aprobar una pendiente con inicio futuro → aprobada, con audit_log y aviso», «CA-4.2 con lotes: …pico simultáneo…»). UI `admin-solicitudes.test.tsx` («CA-4.2 · aprobar con confirmación») La spec pide además un recorrido en el navegador, que no se ha hecho | pendiente de probar en el sitio real (R12) |
 | CA-4.3 | SQL `04_reservas` («CA-4.3: rechazar con motivo libera las unidades y otro estudiante puede reservarlas»). UI `admin-solicitudes.test.tsx` («CA-4.3 · rechazar con motivo obligatorio») La spec pide además un recorrido en el navegador, que no se ha hecho | pendiente de probar en el sitio real (R12) |
-| CA-4.4 | El sistema hace lo contrario a propósito: `edit_request` (06) deja editar fechas e ítems, según RC2-01. Con RC2-01 aprobada, este criterio queda reemplazado por CA-9.1 a CA-9.5 | no cumple (reemplazado por RC2-01, que sigue **pendiente de aprobación**) |
+| CA-4.4 | El sistema hace lo contrario a propósito: `edit_request` (06) deja editar fechas e ítems, según RC2-01, aprobada el 14 dic 2026: este criterio queda reemplazado por CA-9.1 a CA-9.5 | reemplazado por RC2-01 y CA-9.1 a CA-9.5 |
 | CA-4.5 | SQL `04_reservas` («CA-4.5: aprobar una pendiente cuyo inicio ya pasó falla y la deja vencida», «expire_requests se ejecuta de forma perezosa…»). UI `admin-solicitudes.test.tsx` («CA-4.5: si su inicio ya pasó, muestra que venció…») La spec pide además un recorrido en el navegador, que no se ha hecho | pendiente de probar en el sitio real (R12) |
 | CA-4.6 | SQL `04_reservas` («CA-4.6: un estudiante no aprueba ni rechaza», «nadie hace UPDATE, INSERT ni DELETE directo…»). UI `api-solicitudes-admin.test.ts` («CA-4.6 y errores técnicos se traducen») La spec pide además un recorrido en el navegador, que no se ha hecho | pendiente de probar en el sitio real (R12) |
 | CA-4.7 | SQL `04_reservas` («CA-4.7: si una unidad deja de estar disponible, aprobar falla con mensaje claro», «CA-4.7: si un lote se redujo…»). UI `admin-solicitudes.test.tsx` («CA-4.7 completo: falla la aprobación y luego se rechaza con motivo») La spec pide además un recorrido en el navegador, que no se ha hecho | pendiente de probar en el sitio real (R12) |
@@ -67,7 +68,7 @@ Abreviaturas de la evidencia: **SQL** = `supabase/tests/<archivo>.test.mjs` («n
 | CA-5.2 | 13 dic 2026, en el repositorio: `git ls-files` no incluye ningún `.env` real ni `*.local.sql` (solo `client/.env.example` y `scripts/concurrencia.env.ejemplo`). `git grep -E 'sb_secret_[A-Za-z0-9_-]{8,}'` → solo `client/src/pruebas/supabase.test.ts`, con un valor falso que la prueba usa para comprobar que se rechaza. `"role":"service_role"` → solo `supabase/tests/05_admin_unico.test.mjs:254`, que **simula** ese rol. El prefijo `sb_secret_` aparece además en guardas y documentación que lo **rechazan**. En `client/dist`: 0 archivos con esa expresión y 0 con `cost_price`, `serial_number`, `purchased_on` o `daily_rate`. Ninguna clave real. Falta el paquete **publicado** | pendiente de probar en el sitio real (R5) |
 | CA-5.3 | Contraste: `estilos.test.ts` (pasa). Desborde: sin scroll horizontal en `/`, `/catalogo`, una ficha, un kit y el vacío, a 390 y 1280 px (1 y 12 dic 2026, `scripts/revision-visual/`). Teclado: `navbar.test.tsx`, pestañas con flechas (`admin-cuentas.test.tsx`, `catalogo-secciones.test.tsx`), Esc y foco en los formularios del administrador. **Falta:** medir a 390 y 1280 px las pantallas con sesión (`/carrito`, `/mis-solicitudes`, `/mi-cuenta`, `/admin`, `/entrar`) y recorrerlas solo con teclado | parcial (R6) |
 
-**Spec 01:** 31 criterios · **cumple** 13 · **parcial** 2 · **no cumple** 1 (CA-4.4, reemplazado) · **no entró** 0 · **pendiente de probar en el sitio real** 15. Ocho de los 15 (CA-1.5 a 1.7 y CA-4.2 a 4.7, menos CA-4.4) tienen todas sus pruebas en verde y solo les falta el recorrido que pide la spec: lo cubre el ensayo (R12).
+**Spec 01:** 31 criterios · **cumple** 13 · **parcial** 2 · **no cumple** 0 · **reemplazado** 1 (CA-4.4) · **no entró** 0 · **pendiente de probar en el sitio real** 15. Ocho de los 15 (CA-1.5 a 1.7 y CA-4.2 a 4.7, menos CA-4.4) tienen todas sus pruebas en verde y solo les falta el recorrido que pide la spec: lo cubre el ensayo (R12).
 
 ## Spec 02 — Ajustes del cliente
 
@@ -112,7 +113,7 @@ Abreviaturas de la evidencia: **SQL** = `supabase/tests/<archivo>.test.mjs` («n
 
 **Spec 02:** 36 criterios · **cumple** 19 · **parcial** 6 · **no cumple** 0 · **no entró** 4 (épica 11) · **pendiente de probar en el sitio real** 7.
 
-**Las dos specs:** 67 criterios · **cumple** 32 · **parcial** 8 · **no cumple** 1 · **no entró** 4 · **pendiente de probar en el sitio real** 22.
+**Las dos specs:** 67 criterios · **cumple** 32 · **parcial** 8 · **no cumple** 0 · **reemplazado** 1 · **no entró** 4 · **pendiente de probar en el sitio real** 22.
 
 ## Pasos en el sitio real
 
@@ -136,12 +137,12 @@ Quien lo haga lo tacha así: `~~R1~~ hecho el 16 dic 2026, Ailyn: …`. Si un pa
 
 ## Decisiones RC2 (spec 02)
 
-| Id | Decisión | Estado (13 dic 2026) | Efecto en esta auditoría |
+| Id | Decisión | Estado (14 dic 2026) | Efecto en esta auditoría |
 |---|---|---|---|
-| RC2-01 | El administrador edita fechas e ítems de una solicitud pendiente o aprobada | **pendiente de aprobación** | Mientras no se apruebe, CA-4.4 queda en «no cumple» |
-| RC2-02 | Entran la entrega con checklist y PDF y la devolución simple | **aprobada** por el equipo el 13 de diciembre (anotado en la spec, en un cambio sin commit) | Épica 10 |
-| RC2-03 | Correos reales para el administrador, con horario y recordatorio | **pendiente de aprobación** | Épica 12 |
-| RC2-04 | «Crear cuenta» por preautorización (sin `service_role`) | **pendiente de aprobación** | CA-8.1 |
-| RC2-05 | Excepción: tres funciones del 06c, protegidas por un token en lugar de `auth.uid()` | **pendiente de aprobación** (ya figura en AGENTS.md) | Épica 12. Si el token se filtra, se rota (ver [notificaciones.md](notificaciones.md)) |
+| RC2-01 | El administrador edita fechas e ítems de una solicitud pendiente o aprobada | **aprobada** por el equipo (Juanes y Ailyn) el 14 de diciembre | CA-4.4 queda reemplazado por CA-9.1 a CA-9.5 |
+| RC2-02 | Entran la entrega con checklist y PDF y la devolución simple | **aprobada** por el equipo el 13 de diciembre (anotado en la spec) | Épica 10 |
+| RC2-03 | Correos reales para el administrador, con horario y recordatorio | **aprobada** por el equipo (Juanes y Ailyn) el 14 de diciembre | Épica 12 |
+| RC2-04 | «Crear cuenta» por preautorización (sin `service_role`) | **aprobada** por el equipo (Juanes y Ailyn) el 14 de diciembre | CA-8.1 |
+| RC2-05 | Excepción: tres funciones del 06c, protegidas por un token en lugar de `auth.uid()` | **aprobada** por el equipo (Juanes y Ailyn) el 14 de diciembre (ya figura en AGENTS.md) | Épica 12. Si el token se filtra, se rota (ver [notificaciones.md](notificaciones.md)) |
 
 La spec 02 sigue con «Estado: borrador para aprobar por el equipo».
