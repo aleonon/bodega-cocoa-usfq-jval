@@ -1,6 +1,6 @@
 # Spec 02 — Ajustes pedidos por el cliente (segunda entrevista)
 
-**Estado:** borrador para aprobar por el equipo. Fuente: PDF «Segunda entrevista — Cosas que agregar». Complementa a la spec 01; donde chocan, **gana esta** (ver «Decisiones que cambian»).
+**Estado:** aprobada por el equipo el 14 de diciembre; los supuestos de las preguntas al cliente siguen por confirmar. Fuente: PDF «Segunda entrevista — Cosas que agregar». Complementa a la spec 01; donde chocan, **gana esta** (ver «Decisiones que cambian»).
 **Niveles:** todo lo marcado **SUPUESTO** no lo dijo el cliente y se confirma con él. Los ids de criterio siguen la numeración de la spec 01 (épicas 1 a 5); aquí van las épicas 6 a 12 y la transversal 0.
 
 ## Qué pidió el cliente, en una frase por tema

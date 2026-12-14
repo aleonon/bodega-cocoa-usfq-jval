@@ -30,7 +30,7 @@ Nunca usen cuentas de demostración que estén en `admin_emails`. No escriban co
 5. **Correos:** el último «Run workflow» del martes salió en verde. Los secretos de GitHub están cargados ([notificaciones.md](notificaciones.md), paso 3).
 6. **Capturas para el plan B**, tomadas en el ensayo, una por paso del recorrido (lista abajo), en una carpeta del escritorio.
 7. **Pestañas abiertas en el perfil 1:** el sitio, GitHub → Actions → «Enviar correos» y la bandeja del correo del administrador.
-8. **Decisiones RC2:** la edición (RC2-01), los correos (RC2-03), «Crear cuenta» (RC2-04) y la excepción del token (RC2-05) siguen **pendientes de aprobación** por el equipo. Apruébenlas antes del miércoles, o digan en la demo que son propuestas.
+8. **Decisiones RC2:** cerrado. RC2-01, RC2-03, RC2-04 y RC2-05 aprobadas por el equipo el 14 de diciembre.
 9. **Comprobar el proyecto real** con las consultas «Cómo sé que funcionó» de los pasos 5c a 5g de [supabase-pasos-manuales.md](supabase-pasos-manuales.md): que estén pegados el 06, 06b, 06c (con su token), 07 y 07b.
 
 ## Horario de los correos al administrador
