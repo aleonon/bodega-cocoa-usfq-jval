@@ -76,6 +76,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
   const [perfilAbierto, setPerfilAbierto] = useState<string | null>(null);
   const [desbloqueando, setDesbloqueando] = useState<string | null>(null); // confirmación en la tarjeta
   const [promedios, setPromedios] = useState<Promedios>(new Map());
+  const [promedioFallido, setPromedioFallido] = useState<string | null>(null); // cuenta cuyo promedio no se actualizó
   const enCurso = useRef(false); // doble clic: corta antes de que React repinte
   const pedido = useRef(0);
   const zonaResultado = useRef<HTMLDivElement>(null);
@@ -111,6 +112,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
     setPerfilAbierto(null);
     setDesbloqueando(null);
     setResultado(null);
+    setPromedioFallido(null);
     setCarga({ tipo: 'cargando' });
     setFiltro(estado);
   }
@@ -123,8 +125,12 @@ export function PestanaCuentas({ alCambiar }: Props) {
     setVersion((v) => v + 1);
   }
 
-  /** Ejecuta una acción; si sale bien, saca la cuenta de la lista y avisa. Si falla, la lista no cambia. */
-  async function actuar(id: string, accion: () => Promise<void>, textoExito: string): Promise<boolean> {
+  /**
+   * Ejecuta una acción; si sale bien, saca la cuenta de la lista y avisa arriba. Si falla, la
+   * lista no cambia y el error va arriba, o a `alFallar` si se muestra junto al control (CA-8.4).
+   */
+  async function actuar(id: string, accion: () => Promise<void>, textoExito: string,
+    alFallar?: (mensaje: string) => void): Promise<boolean> {
     if (enCurso.current) return false;
     enCurso.current = true;
     const pedidoInicial = pedido.current; // si la lista cambió (otro chip), no se toca
@@ -142,7 +148,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
       return true;
     } catch (e) {
       if (pedido.current !== pedidoInicial) return false;
-      setResultado({ tono: 'error', texto: mensajeDe(e) });
+      if (alFallar) alFallar(mensajeDe(e));
+      else setResultado({ tono: 'error', texto: mensajeDe(e) });
       // Otro administrador ya la revisó: la tarjeta está desactualizada, se recarga la lista.
       if (e instanceof ErrorCuentasAdmin && e.message === MENSAJE_YA_REVISADA) void recargarSinBorrarAviso();
       return false;
@@ -150,6 +157,21 @@ export function PestanaCuentas({ alCambiar }: Props) {
       enCurso.current = false;
       setOcupado(null);
     }
+  }
+
+  /** Bloquear y desbloquear: devuelve null si salió bien o el error para mostrarlo junto al control. */
+  async function actuarEnLinea(id: string, accion: () => Promise<void>, textoExito: string): Promise<string | null> {
+    let error: string | null = null;
+    const ok = await actuar(id, accion, textoExito, (m) => { error = m; });
+    return ok ? null : error ?? 'Hay otra acción en curso. Espera a que termine.';
+  }
+
+  /** Recarga los promedios tras calificar. Si falla, conserva los anteriores y lo avisa en la tarjeta. */
+  function recalcularPromedios(id: string) {
+    promediosCalificacion().then(
+      (p) => { setPromedios(p); setPromedioFallido(null); },
+      () => setPromedioFallido(id),
+    );
   }
 
   /** Recarga la lista sin esqueleto (para no perder el aviso que acaba de mostrarse). */
@@ -222,11 +244,12 @@ export function PestanaCuentas({ alCambiar }: Props) {
                 alCancelarDesbloqueo={() => setDesbloqueando(null)}
                 alAprobar={() => actuar(c.id, () => aprobarCuenta(c.id), 'Cuenta habilitada.')}
                 alRechazar={(motivo) => actuar(c.id, () => rechazarCuenta(c.id, motivo), 'Cuenta rechazada.')}
-                alBloquear={(motivo) => actuar(c.id, () => bloquearCuenta(c.id, motivo),
+                promedioDesactualizado={promedioFallido === c.id}
+                alBloquear={(motivo) => actuarEnLinea(c.id, () => bloquearCuenta(c.id, motivo),
                   'Cuenta bloqueada. No podrá agregar al carrito ni enviar solicitudes. La verás en «Bloqueadas».')}
-                alDesbloquear={() => actuar(c.id, () => desbloquearCuenta(c.id),
+                alDesbloquear={() => actuarEnLinea(c.id, () => desbloquearCuenta(c.id),
                   'Cuenta desbloqueada. Ya puede volver a solicitar equipos.')}
-                alCalificar={() => { void cargarPromedios().then(setPromedios); }}
+                alCalificar={() => recalcularPromedios(c.id)}
               />
             </li>
           ))}
@@ -252,8 +275,11 @@ type PropsTarjeta = {
   alCancelarDesbloqueo: () => void;
   alAprobar: () => Promise<boolean>;
   alRechazar: (motivo: string) => Promise<boolean>;
-  alBloquear: (motivo: string) => Promise<boolean>;
-  alDesbloquear: () => Promise<boolean>;
+  /** La última recarga del promedio falló: se ve el anterior con un aviso. */
+  promedioDesactualizado: boolean;
+  /** null = salió bien; si no, el error para mostrar junto al control (CA-8.4). */
+  alBloquear: (motivo: string) => Promise<string | null>;
+  alDesbloquear: () => Promise<string | null>;
   alCalificar: () => void;
 };
 
@@ -274,10 +300,11 @@ function PromedioEstrellas({ promedio }: { promedio: Promedio | null | undefined
 }
 
 function TarjetaCuenta({
-  cuenta, ocupada, bloqueada, rechazando, promedio, perfilAbierto, desbloqueando, alAlternarPerfil, alAbrirRechazo,
+  cuenta, ocupada, bloqueada, rechazando, promedio, promedioDesactualizado, perfilAbierto, desbloqueando, alAlternarPerfil, alAbrirRechazo,
   alCancelarRechazo, alAbrirDesbloqueo, alCancelarDesbloqueo, alAprobar, alRechazar, alBloquear, alDesbloquear, alCalificar,
 }: PropsTarjeta) {
   const id = useId();
+  const [errorDesbloqueo, setErrorDesbloqueo] = useState<string | null>(null);
   const nombre = cuenta.nombre?.trim() || 'Sin nombre';
 
   return (
@@ -292,6 +319,9 @@ function TarjetaCuenta({
       </p>
       <p className={estilos.enviada}>Registrada: {fechaHora(cuenta.registradaEn)}</p>
       <PromedioEstrellas promedio={promedio} />
+      <div role="status">
+        {promedioDesactualizado && <p className={estilos.enviada}>No se pudo actualizar el promedio.</p>}
+      </div>
       {(cuenta.estado === 'rechazado' || cuenta.estado === 'deshabilitado') && cuenta.motivoRechazo && (
         <p className={estilos.motivo}>
           <span className={estilos.etiqueta}>{cuenta.estado === 'deshabilitado' ? 'Motivo del bloqueo:' : 'Motivo:'}</span> {cuenta.motivoRechazo}
@@ -327,10 +357,14 @@ function TarjetaCuenta({
         <div className={formulario.campo}>
           <p>¿Desbloquear a {nombre}? Volverá a poder agregar al carrito y enviar solicitudes.</p>
           <div className={formulario.acciones}>
-            <Boton onClick={() => void alDesbloquear()} cargando={ocupada} textoCargando="Desbloqueando…" disabled={bloqueada}>
+            <Boton onClick={() => { setErrorDesbloqueo(null); void alDesbloquear().then(setErrorDesbloqueo); }}
+              cargando={ocupada} textoCargando="Desbloqueando…" disabled={bloqueada}>
               Confirmar desbloqueo
             </Boton>
-            <Boton variante="secundario" onClick={alCancelarDesbloqueo} disabled={ocupada}>Cancelar</Boton>
+            <Boton variante="secundario" onClick={() => { setErrorDesbloqueo(null); alCancelarDesbloqueo(); }} disabled={ocupada}>Cancelar</Boton>
+          </div>
+          <div aria-live="assertive">
+            {errorDesbloqueo && <p className={formulario.errorCampo} role="alert">{errorDesbloqueo}</p>}
           </div>
         </div>
       )}

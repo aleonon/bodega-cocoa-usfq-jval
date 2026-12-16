@@ -36,8 +36,9 @@ type Props = {
   bloqueada: boolean;
   /** true mientras se bloquea o desbloquea ESTA cuenta (lo maneja la pestaña). */
   cambiandoEstado: boolean;
-  alBloquear: (motivo: string) => Promise<boolean>;
-  alDesbloquear: () => Promise<boolean>;
+  /** null = salió bien; si no, el error, que se muestra junto al interruptor (CA-8.4). */
+  alBloquear: (motivo: string) => Promise<string | null>;
+  alDesbloquear: () => Promise<string | null>;
   /** Avisa que cambió una calificación (la lista recalcula el promedio). */
   alCalificar: () => void;
 };
@@ -211,17 +212,10 @@ function FormularioCalificar({ inactivo, guardando, alGuardar }: PropsCalificar)
   const primeraEstrella = useRef<HTMLInputElement>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
 
+  // Los motivos rápidos se guardan aparte (quick_reasons): el chip solo se alterna y no
+  // escribe en la observación, así el texto no sale duplicado en el historial.
   function alternarMotivo(valor: MotivoRapido) {
-    const texto = TEXTO_MOTIVO[valor];
-    if (motivos.includes(valor)) {
-      setMotivos(motivos.filter((m) => m !== valor));
-      // Quita el texto que agregó el chip, si sigue tal cual.
-      setObservacion((o) => o.replace(`${texto}. `, '').replace(new RegExp(`${texto}\\.$`), '').trimEnd());
-    } else {
-      setMotivos([...motivos, valor]);
-      setObservacion((o) => `${o.trim() ? `${o.trimEnd()} ` : ''}${texto}. `);
-      if (errores.observacion) setErrores({ ...errores, observacion: undefined });
-    }
+    setMotivos(motivos.includes(valor) ? motivos.filter((m) => m !== valor) : [...motivos, valor]);
   }
 
   async function enviar(evento: FormEvent) {
@@ -391,8 +385,8 @@ type PropsBloquear = {
   cuenta: CuentaAdmin;
   inactivo: boolean;
   cambiando: boolean;
-  alBloquear: (motivo: string) => Promise<boolean>;
-  alDesbloquear: () => Promise<boolean>;
+  alBloquear: (motivo: string) => Promise<string | null>;
+  alDesbloquear: () => Promise<string | null>;
 };
 
 function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquear }: PropsBloquear) {
@@ -404,13 +398,19 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const campo = useRef<HTMLTextAreaElement>(null);
-  const encendido = cambiar ? !bloqueadaAhora : bloqueadaAhora;
+  // aria-checked refleja solo lo guardado: mover el interruptor abre la confirmación,
+  // y cambia de verdad cuando la base confirma el bloqueo o el desbloqueo (CA-8.4).
+  const encendido = bloqueadaAhora;
 
   useEffect(() => { if (cambiar && !bloqueadaAhora) campo.current?.focus(); }, [cambiar, bloqueadaAhora]);
 
   async function confirmar(evento: FormEvent) {
     evento.preventDefault();
-    if (bloqueadaAhora) { await alDesbloquear(); return; }
+    if (bloqueadaAhora) {
+      setError(null);
+      setError(await alDesbloquear());
+      return;
+    }
     if (caracteresVisibles(motivo) < TEXTO_MIN) {
       setError(`Escribe un motivo de al menos ${TEXTO_MIN} caracteres.`);
       campo.current?.focus();
@@ -422,7 +422,11 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
       return;
     }
     setError(null);
-    await alBloquear(motivo);
+    const fallo = await alBloquear(motivo);
+    if (fallo) {
+      setError(fallo);
+      campo.current?.focus();
+    }
   }
 
   return (
@@ -432,7 +436,8 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
         <p className={estilos.meta}>Solo se puede bloquear una cuenta habilitada.</p>
       ) : (
         <>
-          <button type="button" role="switch" aria-checked={encendido} className={estilos.interruptor}
+          <button type="button" role="switch" aria-checked={encendido} aria-busy={cambiando || undefined}
+            aria-controls={cambiar ? `${id}-confirmar` : undefined} className={estilos.interruptor}
             disabled={inactivo || cambiando} onClick={() => { setCambiar(!cambiar); setError(null); setMotivo(''); }}>
             <span className={estilos.pista} aria-hidden="true" />
             Bloquear usuario <span aria-hidden="true">· {encendido ? 'Sí' : 'No'}</span>
@@ -441,7 +446,8 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
             <p className={estilos.meta}>Bloqueada: no puede agregar al carrito ni enviar solicitudes, y sus solicitudes pendientes no se pueden aprobar.</p>
           )}
           {cambiar && (
-            <form className={formulario.campo} onSubmit={confirmar} noValidate>
+            <form id={`${id}-confirmar`} className={formulario.campo} onSubmit={confirmar} noValidate
+              aria-label={bloqueadaAhora ? 'Confirmar desbloqueo' : 'Confirmar bloqueo'}>
               {!bloqueadaAhora && (
                 <>
                   <label className={formulario.etiqueta} htmlFor={`${id}-motivo`}>Motivo del bloqueo</label>
@@ -452,10 +458,13 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
                   <p id={`${id}-ayuda`} className={formulario.ayuda}>
                     {largo(motivo)}/{TEXTO_MAX} · La persona lo verá al ingresar. Mínimo {TEXTO_MIN} caracteres.
                   </p>
-                  {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
                 </>
               )}
               {bloqueadaAhora && <p>Al desbloquearla vuelve a poder agregar al carrito y enviar solicitudes.</p>}
+              {/* Errores de validación y de la base, junto al interruptor y su motivo (DESIGN.md §6). */}
+              <div aria-live="assertive">
+                {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
+              </div>
               <div className={formulario.acciones}>
                 <Boton type="submit" cargando={cambiando} textoCargando={bloqueadaAhora ? 'Desbloqueando…' : 'Bloqueando…'}
                   disabled={inactivo}>

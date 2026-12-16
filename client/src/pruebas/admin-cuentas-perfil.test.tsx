@@ -119,6 +119,18 @@ describe('CA-8.2 · promedio en la lista', () => {
     expect(within(screen.getByRole('article', { name: 'Persona h2' })).getByText('Sin calificar')).toBeInTheDocument();
   });
 
+  it('si falla la recarga tras calificar, se conserva el promedio anterior con un aviso', async () => {
+    const usuario = userEvent.setup();
+    const perfil = await abrirPerfil(usuario);
+    vi.mocked(cuentasAdmin.promediosCalificacion).mockRejectedValueOnce(new Error('red'));
+    await usuario.click(perfil.getByRole('radio', { name: '1 estrella' }));
+    await usuario.click(perfil.getByRole('button', { name: 'Guardar calificación' }));
+    const t = screen.getByRole('article', { name: 'Persona h1' });
+    expect(await within(t).findByText('No se pudo actualizar el promedio.')).toBeInTheDocument();
+    expect(within(t).getByText('Promedio: 3,5 de 5 (2 calificaciones)')).toBeInTheDocument();
+    expect(within(t).queryByText('Calificación no disponible')).toBeNull();
+  });
+
   it('si los promedios fallan, la lista igual se muestra', async () => {
     vi.mocked(cuentasAdmin.promediosCalificacion).mockRejectedValue(new Error('red'));
     const usuario = userEvent.setup();
@@ -150,7 +162,7 @@ describe('CA-8.2 · perfil y estrellas', () => {
     expect(within(grupo).getByRole('radio', { name: '3 estrellas' })).toBeChecked();
   });
 
-  it('sin estrellas, error junto al grupo; los motivos rápidos se agregan a la observación', async () => {
+  it('sin estrellas, error junto al grupo; los motivos rápidos se guardan aparte de la observación', async () => {
     const usuario = userEvent.setup();
     const perfil = await abrirPerfil(usuario);
     await usuario.click(perfil.getByRole('button', { name: 'Guardar calificación' }));
@@ -162,9 +174,14 @@ describe('CA-8.2 · perfil y estrellas', () => {
     await usuario.click(perfil.getByRole('button', { name: 'Retraso' }));
     await usuario.click(perfil.getByRole('button', { name: 'Accesorio faltante' }));
     expect(perfil.getByRole('button', { name: 'Retraso' })).toHaveAttribute('aria-pressed', 'true');
-    expect(perfil.getByLabelText('Observación (opcional)')).toHaveValue('Retraso. Accesorio faltante. ');
+    // El chip no escribe en la observación: el texto no queda duplicado en el historial.
+    expect(perfil.getByLabelText('Observación (opcional)')).toHaveValue('');
+    await usuario.click(perfil.getByRole('button', { name: 'Accesorio faltante' })); // se alterna
+    expect(perfil.getByRole('button', { name: 'Accesorio faltante' })).toHaveAttribute('aria-pressed', 'false');
+    await usuario.click(perfil.getByRole('button', { name: 'Accesorio faltante' }));
+    await usuario.type(perfil.getByLabelText('Observación (opcional)'), 'Llegó dos horas tarde');
     await usuario.click(perfil.getByRole('button', { name: 'Guardar calificación' }));
-    expect(cuentasAdmin.calificarCuenta).toHaveBeenCalledWith('h1', 2, 'Retraso. Accesorio faltante. ', ['retraso', 'accesorio_faltante']);
+    expect(cuentasAdmin.calificarCuenta).toHaveBeenCalledWith('h1', 2, 'Llegó dos horas tarde', ['retraso', 'accesorio_faltante']);
     expect(await perfil.findByText('Calificación guardada.')).toBeInTheDocument();
     await waitFor(() => expect(cuentasAdmin.promediosCalificacion).toHaveBeenCalledTimes(3)); // lista ×2 + recálculo
   });
@@ -292,7 +309,8 @@ describe('CA-8.4 · bloquear y chip «Bloqueadas»', () => {
     const interruptor = perfil.getByRole('switch', { name: /Bloquear usuario/ });
     expect(interruptor).toHaveAttribute('aria-checked', 'false');
     await usuario.click(interruptor);
-    expect(interruptor).toHaveAttribute('aria-checked', 'true');
+    // Moverlo solo abre la confirmación: sigue «false» hasta que la base confirme.
+    expect(interruptor).toHaveAttribute('aria-checked', 'false');
     const motivo = perfil.getByLabelText('Motivo del bloqueo');
     expect(motivo).toHaveFocus();
     await usuario.type(motivo, '\t\t\t\t\t\t');
@@ -305,6 +323,54 @@ describe('CA-8.4 · bloquear y chip «Bloqueadas»', () => {
     expect(cuentasAdmin.bloquearCuenta).toHaveBeenCalledWith('h1', 'Equipo no devuelto');
     expect(await screen.findByText(/Cuenta bloqueada\./)).toBeInTheDocument();
     expect(screen.queryByRole('article', { name: 'Persona h1' })).toBeNull();
+  });
+
+  it('mientras bloquea, el interruptor queda deshabilitado con aria-busy y sin cambiar aria-checked', async () => {
+    let terminar = () => {};
+    vi.mocked(cuentasAdmin.bloquearCuenta).mockImplementationOnce(() => new Promise<void>((r) => { terminar = r; }));
+    const usuario = userEvent.setup();
+    const perfil = await abrirPerfil(usuario);
+    const interruptor = perfil.getByRole('switch', { name: /Bloquear usuario/ });
+    await usuario.click(interruptor);
+    await usuario.type(perfil.getByLabelText('Motivo del bloqueo'), 'Equipo no devuelto');
+    await usuario.click(perfil.getByRole('button', { name: 'Confirmar bloqueo' }));
+    expect(interruptor).toBeDisabled();
+    expect(interruptor).toHaveAttribute('aria-busy', 'true');
+    expect(interruptor).toHaveAttribute('aria-checked', 'false');
+    terminar();
+    expect(await screen.findByText(/Cuenta bloqueada\./)).toBeInTheDocument();
+  });
+
+  it('si bloquear falla, el error sale junto al motivo (no arriba) y el interruptor sigue «false»', async () => {
+    vi.mocked(cuentasAdmin.bloquearCuenta).mockRejectedValueOnce(new cuentasAdmin.ErrorCuentasAdmin('Esta cuenta ya fue revisada. Actualizamos la lista.'));
+    const usuario = userEvent.setup();
+    const perfil = await abrirPerfil(usuario);
+    const interruptor = perfil.getByRole('switch', { name: /Bloquear usuario/ });
+    await usuario.click(interruptor);
+    const motivo = perfil.getByLabelText('Motivo del bloqueo');
+    await usuario.type(motivo, 'Equipo no devuelto');
+    await usuario.click(perfil.getByRole('button', { name: 'Confirmar bloqueo' }));
+    const confirmar = perfil.getByRole('form', { name: 'Confirmar bloqueo' });
+    expect(await within(confirmar).findByRole('alert')).toHaveTextContent('Esta cuenta ya fue revisada. Actualizamos la lista.');
+    expect(motivo).toHaveFocus();
+    expect(motivo).toHaveValue('Equipo no devuelto');
+    expect(interruptor).toHaveAttribute('aria-checked', 'false');
+    // Arriba de la pestaña no aparece el aviso: la única alerta es la de la confirmación.
+    const alertas = screen.getAllByRole('alert').filter((a) => a.textContent?.includes('Esta cuenta ya fue revisada'));
+    expect(alertas).toHaveLength(1);
+    expect(confirmar).toContainElement(alertas[0]!);
+  });
+
+  it('si desbloquear falla en la tarjeta, el error sale junto a la confirmación', async () => {
+    vi.mocked(cuentasAdmin.desbloquearCuenta).mockRejectedValueOnce(new cuentasAdmin.ErrorCuentasAdmin('No tienes permiso para esta acción.'));
+    const usuario = userEvent.setup();
+    abrir();
+    await screen.findByRole('article', { name: 'Persona p1' });
+    await usuario.click(screen.getByRole('button', { name: 'Bloqueadas' }));
+    const t = await screen.findByRole('article', { name: 'Persona d1' });
+    await usuario.click(within(t).getByRole('button', { name: 'Desbloquear la cuenta de Persona d1' }));
+    await usuario.click(within(t).getByRole('button', { name: 'Confirmar desbloqueo' }));
+    expect(await within(t).findByRole('alert')).toHaveTextContent('No tienes permiso para esta acción.');
   });
 
   it('el chip «Bloqueadas» lista las deshabilitadas con su motivo y permite desbloquear', async () => {
