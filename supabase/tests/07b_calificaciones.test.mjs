@@ -88,13 +88,14 @@ test('CA-8.6: una observación de solo espacios, tabuladores o saltos de línea 
 });
 
 test('no puedes calificar ni sancionar tu propia cuenta', async () => {
-  assert.equal(await debeFallar(calificar(admin, 5)), 'No puedes calificar tu propia cuenta.');
-  assert.equal(await debeFallar(sancionar(admin, 'multa', 'Una multa a mí mismo')), 'No puedes sancionar tu propia cuenta.');
+  const PROPIA = 'No puedes calificar ni sancionar tu propia cuenta.';
+  assert.equal(await debeFallar(calificar(admin, 5)), PROPIA);
+  assert.equal(await debeFallar(sancionar(admin, 'multa', 'Una multa a mí mismo')), PROPIA);
 });
 
 // ------------------------------------------------------------ CA-8.3 sanciones
 test('CA-8.3: registrar multa con monto y sanción sin monto; marcar cumplida', async () => {
-  const multa = await sancionar(est, 'multa', 'Devolvió la cámara dos días tarde', 12.345);
+  const multa = await sancionar(est, 'multa', 'Devolvió la cámara dos días tarde', 12.35);
   const sancion = await sancionar(est, 'sancion', 'Prohibido sacar drones por un mes');
   const h = await historial(est);
   assert.deepEqual(h.sanciones.map((s) => [s.tipo, s.monto_usd, s.estado]), [['sancion', null, 'vigente'], ['multa', 12.35, 'vigente']]);
@@ -118,6 +119,20 @@ test('CA-8.3 y CA-8.6: monto negativo, tipo inválido o descripción en blanco s
   assert.equal(await contar('select count(*)::int n from public.account_sanctions where profile_id = $1', [otro]), 0);
   // Monto cero es válido.
   await sancionar(otro, 'multa', 'Multa simbólica', 0);
+});
+
+test('CA-8.3: el monto acepta hasta 2 decimales y hasta 99999.99, sin redondear en silencio', async () => {
+  const DECIMALES = 'El monto puede tener como máximo 2 decimales.';
+  const ALTO = 'El monto no puede pasar de 99999.99 dólares.';
+  const antes = await contar('select count(*)::int n from public.account_sanctions');
+  assert.equal(await debeFallar(sancionar(otro, 'multa', 'Lente rayado', 12.345)), DECIMALES);
+  assert.equal(await debeFallar(sancionar(otro, 'multa', 'Lente rayado', '99999999.995')), DECIMALES);
+  assert.equal(await debeFallar(sancionar(otro, 'multa', 'Lente rayado', 100000)), ALTO);
+  assert.equal(await debeFallar(sancionar(otro, 'multa', 'Lente rayado', '99999.991')), DECIMALES);
+  assert.equal(await contar('select count(*)::int n from public.account_sanctions'), antes);
+  const id = await sancionar(otro, 'multa', 'Cámara perdida', '99999.99');
+  const s = (await historial(otro)).sanciones.find((x) => x.id === Number(id));
+  assert.equal(s.monto_usd, 99999.99);
 });
 
 // ------------------------------------------------------------ CA-8.5 permisos

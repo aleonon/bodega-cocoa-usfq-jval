@@ -103,7 +103,7 @@ begin
     raise exception 'Solo un administrador de COCOA puede hacer esto.' using errcode = '42501';
   end if;
   if p_id = v_actor then
-    raise exception 'No puedes calificar tu propia cuenta.' using errcode = '42501';
+    raise exception 'No puedes calificar ni sancionar tu propia cuenta.' using errcode = '42501';
   end if;
   if not exists (select 1 from public.profiles p where p.id = p_id) then
     raise exception 'No encontramos esa cuenta.' using errcode = 'P0002';
@@ -157,7 +157,7 @@ begin
     raise exception 'Solo un administrador de COCOA puede hacer esto.' using errcode = '42501';
   end if;
   if p_id = v_actor then
-    raise exception 'No puedes sancionar tu propia cuenta.' using errcode = '42501';
+    raise exception 'No puedes calificar ni sancionar tu propia cuenta.' using errcode = '42501';
   end if;
   if not exists (select 1 from public.profiles p where p.id = p_id) then
     raise exception 'No encontramos esa cuenta.' using errcode = 'P0002';
@@ -174,17 +174,21 @@ begin
   if p_monto is not null and p_monto < 0 then
     raise exception 'El monto no puede ser negativo.' using errcode = '22023';
   end if;
-  if p_monto is not null and p_monto >= 100000000 then
-    raise exception 'El monto es demasiado alto.' using errcode = '22023';
+  -- Sin redondeo silencioso: 99999999.995 no se convierte en otro monto (CA-8.3).
+  if p_monto is not null and p_monto <> round(p_monto, 2) then
+    raise exception 'El monto puede tener como máximo 2 decimales.' using errcode = '22023';
+  end if;
+  if p_monto is not null and p_monto > 99999.99 then
+    raise exception 'El monto no puede pasar de 99999.99 dólares.' using errcode = '22023';
   end if;
 
   insert into public.account_sanctions (profile_id, kind, description, amount_usd, created_by)
-  values (p_id, p_tipo, v_desc, round(p_monto, 2), v_actor)
+  values (p_id, p_tipo, v_desc, p_monto, v_actor)
   returning id into v_nuevo;
 
   insert into public.audit_log (actor_id, action, target_table, target_id, details)
   values (v_actor, 'register_sanction', 'profiles', p_id::text,
-          jsonb_build_object('sanction_id', v_nuevo, 'tipo', p_tipo, 'monto_usd', round(p_monto, 2)));
+          jsonb_build_object('sanction_id', v_nuevo, 'tipo', p_tipo, 'monto_usd', p_monto));
   return v_nuevo;
 end;
 $$;
