@@ -37,30 +37,33 @@
 /* Capa negra sólida (sin degradado): el blanco de la foto queda a ≥ 5.7:1 con texto blanco. */
 .presentacion::after { z-index: -1; background: var(--overlay-photo); }
 
+/* Lockup (2B): «Bodega» en cursiva arriba y «COCOA» abajo sobre un bloque rojo sólido
+   (token --color-red, por encima de la capa negra: no se oscurece), alineados a la izquierda y
+   pegados. Solo CSS: el bloque es un fondo del <h1> limitado a la última línea. */
 .titulo {
+  justify-self: start;
+  width: fit-content;
+  padding: 0 var(--hero-block-pad-x) var(--hero-block-pad-y);
+  background: linear-gradient(var(--color-red), var(--color-red)) left bottom /
+    100% calc(var(--leading-lockup) * 1em + 2 * var(--hero-block-pad-y)) no-repeat;
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-hero);
-  line-height: var(--leading-display);
+  line-height: var(--leading-lockup);
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
   color: var(--color-white);
 }
-/* Línea roja bajo el titular (gráfico decorativo) */
-.titulo::after {
-  content: '';
-  display: block;
-  inline-size: var(--accent-bar);
-  block-size: var(--rule-strong);
-  margin-top: var(--space-4);
-  background: var(--color-red);
-}
-/* La única palabra en serif: cursiva, al tamaño del titular (≥ 28 px). Sobre la foto, blanca. */
+/* La única palabra en serif, en su propia línea, alineada con el borde del bloque rojo. */
 .serif {
+  display: block;
+  margin-inline-start: calc(var(--hero-block-pad-x) * -1);
+  padding-bottom: var(--hero-block-pad-y);
   font-family: var(--font-editorial);
   font-style: italic;
   font-weight: var(--weight-regular);
   font-size: var(--editorial-scale);
+  line-height: var(--leading-lockup);
   letter-spacing: normal;
   text-transform: none;
 }
@@ -76,13 +79,6 @@
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--color-white);
-}
-.lema::before {
-  content: '';
-  flex: none;
-  inline-size: var(--space-5);
-  block-size: var(--rule-strong);
-  background: var(--color-red);
 }
 .texto { max-width: var(--reading-max); font-size: var(--text-base); line-height: var(--leading-body); color: var(--color-white); }
 .acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
@@ -129,19 +125,17 @@
   text-decoration: none;
   color: var(--color-coal);
 }
-.tarjeta > :first-child { transition: box-shadow var(--motion-standard) var(--ease-out); }
-.tarjeta:hover > :first-child { box-shadow: var(--shadow-hover); }
-.tarjeta img { transition: transform var(--motion-standard) var(--ease-out); }
-@media (prefers-reduced-motion: no-preference) {
-  .tarjeta:hover img { transform: scale(var(--photo-hover-scale)); }
-}
+/* Hover y foco (2B): sombra roja suave en la foto, sin movimiento. */
+.tarjeta > :first-child { transition: box-shadow var(--motion-hover) var(--ease-out); }
+.tarjeta:hover > :first-child,
+.tarjeta:focus-within > :first-child { box-shadow: var(--shadow-card-hover); }
 .tarjeta:hover .nombre { text-decoration: underline; text-decoration-color: var(--color-red); }
 .nombre {
   margin-top: var(--space-3);
   font-size: var(--text-card-name);
   font-weight: var(--weight-semibold);
   color: var(--color-black);
-  line-height: var(--leading-title);
+  line-height: var(--leading-card-name);
   text-decoration-thickness: var(--rule-width);
   text-underline-offset: var(--underline-offset);
 }
@@ -153,28 +147,53 @@
   color: var(--color-gray-500);
 }
 
-/* ---------- Banda roja con banda.jpg (decorativa, sin texto ni marcado) ----------
-   ::before es el rojo sólido; ::after, la foto en multiply encima (los blancos se
-   vuelven rojos y los negros se mantienen). Ambos van al final con `order`. */
-.pagina::before,
-.pagina::after {
-  content: '';
-  order: 1;
-  block-size: var(--band-height);
+/* ---------- Banda roja (2B) ----------
+   Rojo sólido a ancho completo. banda.jpg entera (sin recortar) a la derecha, a la altura
+   de la banda, en multiply (los blancos dan el rojo exacto, los negros se mantienen).
+   La frase va a la izquierda sobre rojo sólido, sin tapar a las personas. */
+.banda {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
   margin-inline: calc(50% - 50vw);
-}
-.pagina::before { background: var(--color-red); }
-.pagina::after {
-  order: 2;
-  /* Se superpone exactamente al rojo (alto + el gap de la columna). */
-  margin-top: calc((var(--band-height) + var(--space-9)) * -1);
+  /* Toca el pie: anula el relleno inferior de <main>. */
   margin-bottom: calc(var(--space-9) * -1);
-  background: url('../assets/fondos/banda.jpg') var(--band-position) / cover no-repeat;
-  mix-blend-mode: multiply;
-  /* Iguala el gris claro del estudio para que el rojo quede parejo (sin bordes grises). */
-  filter: contrast(1.15) brightness(1.08);
+  background: var(--color-red);
 }
-/* Escritorio: rojo sólido a la izquierda (~40 %) y la foto a la derecha. */
-@media (min-width: 48em) {
-  .pagina::after { margin-inline-start: calc(50% - 50vw + var(--band-photo-start)); }
+.frase {
+  max-width: var(--reading-max);
+  padding: var(--space-7) var(--container-edge);
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-phrase);
+  line-height: var(--leading-title);
+  color: var(--color-white);
+}
+/* Móvil: la foto debajo de la frase, a ancho completo y con su proporción. */
+.banda::after {
+  content: '';
+  display: block;
+  aspect-ratio: var(--band-photo-ratio);
+  background: url('../assets/fondos/banda.jpg') center / 100% 100% no-repeat;
+  mix-blend-mode: multiply;
+  filter: var(--band-photo-filter);
+  /* El viñeteado del borde izquierdo se funde con el rojo (máx. 8 % del ancho). */
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--color-black) var(--band-photo-fade));
+  mask-image: linear-gradient(to right, transparent, var(--color-black) var(--band-photo-fade));
+}
+/* Escritorio (64em): banda de --band-height con la foto entera anclada a la derecha. */
+@media (min-width: 64em) {
+  .banda { justify-content: center; min-height: var(--band-height); }
+  .frase { max-width: calc(100% - var(--band-photo-width)); padding-inline-end: var(--space-6); }
+  .banda::after {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    inline-size: var(--band-photo-width);
+    aspect-ratio: auto;
+    background-position: right center;
+    background-size: auto 100%;
+  }
 }

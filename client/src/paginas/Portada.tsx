@@ -58,6 +58,11 @@ export function Portada() {
           </ul>
         )}
       </section>
+
+      {/* Banda roja (ronda 2B): la foto es un fondo CSS decorativo; solo la frase es texto. */}
+      <div className={estilos.banda}>
+        <p className={estilos.frase}>Tú pones la idea. Nosotros, el equipo.</p>
+      </div>
     </div>
   );
 }

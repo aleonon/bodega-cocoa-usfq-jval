@@ -57,6 +57,16 @@ describe('texto normal de la dirección de arte v3 (≥ 4.5:1)', () => {
   }
 });
 
+describe('ronda 2B (≥ 4.5:1)', () => {
+  it('frase de la banda y «COCOA»: blanco sobre rojo', () => {
+    expect(contraste('color-white', 'color-red')).toBeGreaterThanOrEqual(4.5);
+  });
+  it('navegación en hover/foco: rojo sobre la píldora blanca opaca', () => {
+    expect(tokens['nav-hover-bg']).toBe('var(--color-white)');
+    expect(contraste('color-red', 'color-white')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('contornos de control (≥ 3:1, WCAG 1.4.11)', () => {
   it('chip: gris 500 sobre blanco', () => {
     expect(contraste('color-gray-500', 'color-white')).toBeGreaterThanOrEqual(3);
