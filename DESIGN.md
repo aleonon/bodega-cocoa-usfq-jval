@@ -45,11 +45,14 @@ La identidad central tiene **cuatro colores**. Los colores de estados son exclus
 | `--color-red` | `#D81C22` | COCOA Red | Acentos editoriales, detalles de marca y CTA ocasionales |
 | `--color-coal` | `#1E1E1E` | Coal | Texto principal, botones principales, estado activo |
 | `--color-white` | `#FFFFFF` | White | Fondo principal y superficies |
-| `--color-paper` | `#F7F6F2` | Paper | Fondos editoriales suaves |
-| `--color-soft` | `#F1F0EC` | Soft | Fondo de imágenes y categorías |
-| `--color-line` | `#DEDDD8` | Line | Bordes decorativos, separadores |
-| `--color-line-strong` | `#C8C7C1` | Line strong | Delimitadores de mayor presencia; verificar contraste en campos |
-| `--color-muted` | `#66635D` | Muted | Texto auxiliar y metadatos sobre blanco |
+| `--color-paper` | `#F5F5F5` | Paper (gris 50, v3) | Secciones suaves. El fondo de página es siempre `--color-white` |
+| `--color-soft` | `#F5F5F5` | Soft (gris 50, v3) | Fondo de las fotos de producto |
+| `--color-line` | `#E5E5E5` | Line (gris 200, v3) | Divisores de 1 px en lugar de cajas |
+| `--color-line-strong` | `#C4C4C4` | Line strong | Delimitadores de mayor presencia; verificar contraste en campos |
+| `--color-muted` | `#6B6B6B` | Muted (gris 500, v3) | Texto secundario: 5.3:1 sobre blanco, 4.9:1 sobre gris 50 |
+| `--color-gray-700` | `#3A3A3A` | Gris 700 | Texto secundario con más peso |
+
+**Ronda 2 (v3, 15 dic 2026):** sin beige ni tonos cálidos de papel; neutros fríos. El rojo tiene presencia con criterio (≈ 10–15 % de lo visible): acción principal de cada pantalla (píldora roja, **un solo acento por pantalla**), subrayado de 3 px de la pestaña activa y de la navegación, línea de 2 px bajo los títulos de página, contador del carrito, hover y foco de enlaces, banda roja de la portada. Nunca como fondo general ni como texto sobre fotos. Texto sobre foto: solo blanco, sobre una capa negra sólida del 60–62 % (peor caso medido ≥ 5.7:1).
 
 **Peso cromático orientativo del brand board:** 70 % blanco, 15 % negro, 10 % carbón, 5 % rojo. Es una guía de composición, no una métrica obligatoria de píxeles.
 
@@ -80,24 +83,30 @@ La selección viene del moodboard: **Archivo Black** para titulares, **Universit
 | --- | --- | --- |
 | `--font-display` | Archivo Black 400 | Titulares y composiciones de alto impacto |
 | `--font-editorial` | Instrument Serif Italic 400, Georgia | Una sola palabra de acento dentro de un titular |
-| `--font-body` | Inter 400/500/600/700 | Navegación, datos, fichas, formularios, tablas y etiquetas en mayúsculas con tracking |
+| `--font-body` | Inter 400/500/600 | 400 cuerpo · 500 interfaz y navegación · 600 botones, énfasis, etiquetas y títulos de sección |
 
-### Escala orientativa
+### Escala (v3, ronda 2)
 
-| Uso | Escritorio | Móvil | Estilo |
-| --- | ---: | ---: | --- |
-| Hero / display | 80–112 px | 48–60 px | Archivo Black; interlineado 0.95 |
-| Título principal | 48–62 px | 32–40 px | Archivo Black; interlineado 1.0 |
-| Título de sección | 34–48 px | 26–32 px | Archivo Black o serif editorial según contexto |
-| Acento editorial | ≈ 0.46 em del titular | ≈ 0.46 em del titular | Instrument Serif Italic, una palabra |
-| Subtítulo funcional | 20–24 px | 18–20 px | Inter 600/700 |
-| Texto general | 16 px | 16 px | Inter 400, interlineado 1.5–1.6 |
-| Botones | 14–16 px | 14–16 px | Inter 600/700 |
-| Metadatos y estados | **14 px mínimo en producto** | **14 px mínimo** | Inter 500/700 |
+Todos los tamaños son tokens en `tokens.css` (`clamp()` entre 390 y 1280 px).
 
-**Excepción del documento de presentación:** la v2 del brand board usa algunas etiquetas de 11–13 px como recurso de maqueta. **No copiar esos tamaños a pantallas operativas**: fijar mínimo de 14 px para textos informativos, estados, fechas y ayudas. En una próxima iteración del brand board se deben armonizar esas etiquetas con la regla de producción.
+| Uso | Móvil | Escritorio | Token | Estilo |
+| --- | ---: | ---: | --- | --- |
+| Titular de portada | 36 px | 56 px | `--text-hero` | Archivo Black 400, mayúsculas, interlineado 0.95, tracking −0.01em |
+| Título de página | 28 px | 40 px | `--text-title` | Archivo Black 400, mayúsculas, línea roja de 2 px debajo |
+| Título de sección | 22 px | 28 px | `--text-section` | **Inter 600** en todos los tamaños |
+| Subtítulo | 17 px | 20 px | `--text-subtitle` | Inter |
+| Nombre de equipo en tarjeta | 17 px | 17 px | `--text-card-name` | Inter 600 |
+| Cuerpo | 16 px | 16 px | `--text-base` | Inter 400, interlineado 1.55 |
+| Botón | 15 px | 15 px | `--text-button` | Inter 600 |
+| Secundario | 14 px | 14 px | `--text-sm` | Inter 400/500 |
+| Etiqueta | 12 px | 12 px | `--text-label` | Inter 600, mayúsculas, tracking +0.08em |
 
-Titulares display en **mayúsculas**, con tracking negativo ligero. Fuentes autoalojadas, solo subconjunto latino (incluye ñ y tildes). No condensar ni estirar horizontalmente Archivo Black para imitar una tipografía condensada. Mantener saltos de línea deliberados, márgenes amplios y texto de lectura izquierda alineado. Evitar más de dos estilos tipográficos protagonistas en el mismo bloque.
+- **Archivo Black** solo en titulares de 28 px o más, siempre con peso 400 (sin negrita sintética: `font-synthesis: none`).
+- **Excepción wordmark / logotipo:** «Bodega COCOA.» en la navegación y el pie va en Archivo Black a 20 px (`--text-wordmark`).
+- **Instrument Serif Italic:** como máximo una palabra por titular, de 28 px o más; en rojo sobre fondo claro, en blanco sobre foto.
+- Fechas y horas con números tabulares. Las etiquetas de 12 px son solo rótulos breves en mayúsculas; los textos informativos, estados y ayudas siguen en 14 px o más.
+
+Fuentes autoalojadas, solo subconjunto latino (incluye ñ y tildes). No condensar ni estirar horizontalmente Archivo Black. Texto de lectura alineado a la izquierda.
 
 ## 4. Espaciado, forma y retícula
 
@@ -115,18 +124,18 @@ Titulares display en **mayúsculas**, con tracking negativo ligero. Fuentes auto
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--radius-control` | 4 px | Campos de formulario y controles convencionales |
-| `--radius-button` | 4 px | Botones (rectangulares, v2) |
-| `--radius-card` | 16 px | Tarjetas informativas / componentes base |
-| `--radius-panel` | 24 px | Paneles amplios y vistas editoriales |
-| `--radius-product` | 4 px | Fotografía protagonista del catálogo (cartela, v2) |
-| `--radius-pill` | 999 px | Cápsula de navegación, contador del carrito e insignias de estado |
+| `--radius-control` | 12 px | Campos de formulario y avisos |
+| `--radius-button` | 999 px | Botones: píldora (v3) |
+| `--radius-card` | 20 px | Tarjetas (sin sombra; sombra suave solo al pasar el cursor) |
+| `--radius-panel` | 28 px | Bandas de carbón (búsqueda, disponibilidad) y franja del catálogo |
+| `--radius-product` | 20 px | Fotografía de producto sobre gris 50 |
+| `--radius-pill` | 999 px | Botones, chips, contador del carrito e insignias de estado |
 | `--shadow-panel` | `0 16px 40px rgba(0,0,0,.07)` | Superficies elevadas grandes |
 | `--shadow-soft` | `0 10px 28px rgba(0,0,0,.05)` | Elevación discreta |
 
 **Retícula recomendada (propuesta del equipo):** escritorio de 12 columnas; tablet de 8; móvil de 4. Contenedor máximo cercano a 1320 px, con márgenes fluidos y amplios. La portada puede usar asimetría editorial, pero la tabla, el carrito, el calendario y el checkout deben usar retículas predecibles.
 
-**Dirección de arte v2:** botones y campos rectangulares; las cápsulas quedan para la navegación y los estados. Divisores finos y espacio negativo en lugar de cajas.
+**Dirección de arte v3 (ronda 2):** botones y chips en píldora; campos con radio de 12 px; tarjetas de 20 px. Líneas de 1 px en gris 200 y espacio negativo en lugar de encerrar todo en cajas. Foco: anillo doble de 3 px (blanco por dentro, negro por fuera).
 
 **Regla:** no envolver todo en tarjetas, no abusar de sombras, no ocupar espacios en blanco por decoración. Preferir superficies planas con separadores nítidos cuando sea suficiente.
 
@@ -141,11 +150,11 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   --color-red: #D81C22;
   --color-coal: #1E1E1E;
   --color-white: #FFFFFF;
-  --color-paper: #F7F6F2;
-  --color-soft: #F1F0EC;
-  --color-line: #DEDDD8;
-  --color-line-strong: #C8C7C1;
-  --color-muted: #66635D;
+  --color-paper: #F5F5F5;
+  --color-soft: #F5F5F5;
+  --color-line: #E5E5E5;
+  --color-line-strong: #C4C4C4;
+  --color-muted: #6B6B6B;
 
   /* Semántica: no usar como acentos decorativos */
   --color-success: #23653C;
@@ -176,22 +185,22 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   --space-9: 88px;
 
   /* Forma y elevación */
-  --radius-control: 4px;
-  --radius-card: 16px;
-  --radius-panel: 24px;
-  --radius-product: 4px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-panel: 28px;
+  --radius-product: 20px;
   --radius-pill: 999px;
   --shadow-panel: 0 16px 40px rgba(0, 0, 0, .07);
   --shadow-soft: 0 10px 28px rgba(0, 0, 0, .05);
 
   /* Liquid Glass selectivo */
-  --glass-surface: rgba(255, 255, 255, .68);
+  --glass-surface: rgba(255, 255, 255, .8);
   --glass-border: rgba(255, 255, 255, .92);
   --glass-blur: 12px;
   --glass-shadow: 0 10px 34px rgba(0, 0, 0, .08);
 
   /* Interacción */
-  --focus-ring: #244C90;
+  --focus-ring: #000000;
   --control-min-height: 44px;
   --motion-fast: 180ms;
   --motion-standard: 240ms;
@@ -241,16 +250,16 @@ No usar glass encima de fondos que cambien la legibilidad del texto ni en tablas
 
 | Componente | Forma y tipografía | Contenido / comportamiento obligatorio |
 | --- | --- | --- |
-| **Navbar** | Horizontal, limpia; versión flotante glass en páginas públicas/interiores cuando no obstaculice | Logo, catálogo, espacios, mis reservas, perfil; enlaces claros; en móvil priorizar acciones principales |
+| **Navbar** | Barra fija de ancho completo en vidrio fino, línea inferior de 1 px, Inter 500 de 14 px; activo con subrayado rojo de 3 px | Logo, catálogo, espacios, mis reservas, perfil; enlaces claros; en móvil priorizar acciones principales |
 | **Navegación móvil** | Cápsula flotante o barra inferior compacta | Etiquetas comprensibles e iconos; estado activo; no superponer al botón de checkout ni contenido importante |
-| **Botón primario** | Negro `#000000` con texto blanco, rectangular (radio 4 px), alto ≥44 px | Una acción principal; nombre accionable («Enviar solicitud»), nunca «Reserva confirmada» antes de aprobación |
-| **Botón secundario** | Blanco, borde negro, texto negro, rectangular | Acciones auxiliares o retorno |
-| **Botón acento** | Rojo `#D81C22`, texto blanco | **Solo** la acción principal de la portada (y el contador del carrito, que no es botón) |
-| **Botón terciario** | Texto negro subrayado, sin caja | Acciones menores: quitar, reenviar, cambiar |
+| **Botón primario** | Negro `#000000` con texto blanco, píldora de 44–48 px, Inter 600 de 15 px; al pasar el cursor, rojo | Una acción principal; nombre accionable («Enviar solicitud»), nunca «Reserva confirmada» antes de aprobación |
+| **Botón secundario** | Transparente, borde negro de 1,5 px, píldora | Acciones auxiliares o retorno |
+| **Botón acento** | Rojo `#D81C22`, texto blanco, píldora | **Un solo acento por pantalla**: su acción principal |
+| **Botón terciario** | Enlace subrayado; subrayado rojo al pasar el cursor | Acciones menores: quitar, reenviar, cambiar |
 | **Acción destructiva** | Sin relleno rojo: borde oscuro, icono y texto explícito | Rechazar, Bloquear: el rojo de marca no debe confundirse con error |
 | **Campo / formulario** | Inter 16 px, etiqueta persistente, borde visible | Ayuda breve, errores debajo del campo, validación sin borrar los datos ingresados |
-| **Buscador** | Campo rectangular con etiqueta y placeholder específico | Buscar por nombre / categoría / tipo; permitir vaciar y recuperar resultados |
-| **Filtros y calendario** | Chips de estado y celdas de fechas legibles | Mostrar seleccionado, no disponible y habilitado con texto y diferencia visual; horario 24 h y bloques previstos de 30 min |
+| **Buscador** | Banda de carbón con radio grande, etiqueta blanca y campo blanco; **no es fija** (RC2-06) | Buscar por nombre / categoría / tipo; permitir vaciar y recuperar resultados |
+| **Filtros y calendario** | Chips en píldora (seleccionado: negro con ✓); disponibilidad en banda de carbón con la acción en rojo | Mostrar seleccionado, no disponible y habilitado con texto y diferencia visual; horario 24 h y bloques previstos de 30 min |
 | **Tarjeta de equipo** | Superficie clara; imagen amplia, radio de producto, Inter | Foto verificable, nombre, tipo, datos pertinentes, disponibilidad para fechas elegidas y acción «Ver equipo» |
 | **Tarjeta de espacio** | Fotografía que muestre el espacio real | Nombre, capacidad/detalles configurados, fechas disponibles y si se reserva completo o por estación |
 | **Detalle de recurso** | Retícula imagen/información, móvil apilado | Hasta tres imágenes, descripción y datos del PRD, selector de fechas, CTA para añadir al carrito |

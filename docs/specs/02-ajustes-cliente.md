@@ -41,7 +41,7 @@
 | CA-6.2 | **Dado** `/catalogo`, **cuando** carga, **entonces** muestra dos secciones, «Kits» y «Equipos sueltos», con la cantidad en cada etiqueta; la sección activa se conserva en la URL (`?seccion=kits` o `?seccion=equipos`); el buscador y las categorías actúan sobre la sección activa |
 | CA-6.3 | **Dado** el calendario al inicio del catálogo, **cuando** se elige un rango de fecha y hora, **entonces** cada equipo y cada kit muestra «Disponible» o «No disponible» (con las unidades libres) para ese rango; sin rango elegido no muestra disponibilidad. Un kit está disponible si lo están todos sus componentes en la cantidad que lleva |
 | CA-6.4 | **Dado** un visitante sin sesión, **cuando** usa el calendario, **entonces** ve la disponibilidad igual que una cuenta habilitada. **SUPUESTO:** si abrirla a visitantes no es seguro, se pide iniciar sesión con el aviso «Inicia sesión para ver la disponibilidad por fechas.» |
-| CA-6.5 | **Dado** el catálogo a 390 px, **cuando** se busca o se hace scroll, **entonces** el buscador está a la vista, la lista se recorre con fluidez y no hay scroll horizontal |
+| CA-6.5 | **Dado** el catálogo a 390 px, **cuando** se busca o se hace scroll, **entonces** el buscador está a la vista, la lista se recorre con fluidez y no hay scroll horizontal. **Cambiado por decisión del equipo el 15 dic 2026 (RC2-06): la búsqueda ya no sigue a la vista al hacer scroll.** |
 
 ## Épica 7 — Carrito y solicitudes del estudiante
 

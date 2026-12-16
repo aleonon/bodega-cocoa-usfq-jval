@@ -1,20 +1,19 @@
-/* Botones (DESIGN.md §6, v2): rectangulares con radio pequeño, Inter, alto ≥ 44 px.
-   Principal negro; secundario con borde negro; acento rojo SOLO para la acción
-   principal de la portada. Lo destructivo no lleva relleno rojo. */
+/* Botones (DESIGN.md §6, v3): píldora de 44–48 px, Inter 600 de 15 px, padding amplio.
+   Principal negro (al pasar el cursor, rojo). Acento rojo: un solo botón por pantalla.
+   Secundario con borde de 1,5 px y fondo transparente. Lo destructivo no lleva relleno rojo. */
 .boton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--space-2);
-  min-height: var(--control-min-height);
+  min-height: var(--button-min-height);
   min-width: var(--control-min-height);
-  padding: var(--space-2) var(--space-5);
-  border: var(--border-width-strong) solid transparent;
+  padding: var(--space-2) var(--space-6);
+  border: var(--border-width-button) solid transparent;
   border-radius: var(--radius-button);
   font-family: var(--font-body);
-  font-size: var(--text-base);
+  font-size: var(--text-button);
   font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-button);
   line-height: var(--leading-title);
   text-decoration: none;
   cursor: pointer;
@@ -26,17 +25,18 @@
 }
 .boton:active:not(:disabled) { transform: translateY(var(--press-shift)); }
 
+/* Blanco sobre negro 21:1; sobre rojo 5.1:1 */
 .principal { background: var(--color-black); color: var(--color-white); border-color: var(--color-black); }
-.principal:hover:not(:disabled) { background: var(--color-coal); border-color: var(--color-coal); }
+.principal:hover:not(:disabled) { background: var(--color-red); border-color: var(--color-red); }
 
-.secundario { background: var(--color-white); color: var(--color-black); border-color: var(--color-black); }
-.secundario:hover:not(:disabled) { background: var(--color-soft); }
+.secundario { background: transparent; color: var(--color-black); border-color: var(--color-black); }
+.secundario:hover:not(:disabled) { background: var(--color-black); color: var(--color-white); }
 
-/* Texto blanco sobre rojo: 5.1:1; al pasar el puntero, rojo profundo (6.8:1). */
+/* Blanco sobre rojo 5.1:1; al pasar el cursor, rojo profundo (6.8:1). */
 .acento { background: var(--color-red); color: var(--color-white); border-color: var(--color-red); }
 .acento:hover:not(:disabled) { background: var(--color-red-deep); border-color: var(--color-red-deep); }
 
-/* Deshabilitado: texto legible (neutro sobre neutro), no solo opacidad */
+/* Deshabilitado: gris legible (neutro sobre neutro), no solo opacidad */
 .boton:disabled {
   cursor: not-allowed;
   background: var(--color-neutral-bg);
@@ -47,7 +47,7 @@
 /* Cargando: mantiene el color de su variante */
 .boton[aria-busy='true'] { cursor: progress; }
 .principal[aria-busy='true'] { background: var(--color-black); color: var(--color-white); border-color: var(--color-black); }
-.secundario[aria-busy='true'] { background: var(--color-white); color: var(--color-black); border-color: var(--color-black); }
+.secundario[aria-busy='true'] { background: transparent; color: var(--color-black); border-color: var(--color-black); }
 .acento[aria-busy='true'] { background: var(--color-red); color: var(--color-white); border-color: var(--color-red); }
 
 .indicador {

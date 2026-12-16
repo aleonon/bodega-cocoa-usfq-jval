@@ -8,7 +8,6 @@ import '@fontsource/archivo-black/latin-400.css';
 import '@fontsource/inter/latin-400.css';
 import '@fontsource/inter/latin-500.css';
 import '@fontsource/inter/latin-600.css';
-import '@fontsource/inter/latin-700.css';
 // Acento editorial: sustituye a University Roman, sin licencia web (DESIGN.md §3).
 import '@fontsource/instrument-serif/latin-400-italic.css';
 

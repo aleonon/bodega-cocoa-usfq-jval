@@ -11,11 +11,11 @@
   --color-red: #D81C22;
   --color-coal: #1E1E1E;
   --color-white: #FFFFFF;
-  --color-paper: #F7F6F2;
-  --color-soft: #F1F0EC;
-  --color-line: #DEDDD8;
-  --color-line-strong: #C8C7C1;
-  --color-muted: #66635D;
+  --color-paper: #F5F5F5;
+  --color-soft: #F5F5F5;
+  --color-line: #E5E5E5;
+  --color-line-strong: #C4C4C4;
+  --color-muted: #6B6B6B;
 
   /* Semántica: no usar como acentos decorativos */
   --color-success: #23653C;
@@ -47,22 +47,22 @@
   --space-9: 88px;
 
   /* Forma y elevación */
-  --radius-control: 4px;
-  --radius-card: 16px;
-  --radius-panel: 24px;
-  --radius-product: 4px;
+  --radius-control: 12px;
+  --radius-card: 20px;
+  --radius-panel: 28px;
+  --radius-product: 20px;
   --radius-pill: 999px;
   --shadow-panel: 0 16px 40px rgba(0, 0, 0, .07);
   --shadow-soft: 0 10px 28px rgba(0, 0, 0, .05);
 
   /* Liquid Glass selectivo */
-  --glass-surface: rgba(255, 255, 255, .68);
+  --glass-surface: rgba(255, 255, 255, .8);
   --glass-border: rgba(255, 255, 255, .92);
   --glass-blur: 12px;
   --glass-shadow: 0 10px 34px rgba(0, 0, 0, .08);
 
   /* Interacción */
-  --focus-ring: #244C90;
+  --focus-ring: #000000;
   --control-min-height: 44px;
   --motion-fast: 180ms;
   --motion-standard: 240ms;
@@ -77,20 +77,28 @@
   --reading-max: 48em;
   --gutter: clamp(16px, 4vw, 48px);
 
-  /* Escala tipográfica (§3). Mínimo 14 px para texto informativo. */
+  /* Escala tipográfica v3 (§3). Móvil → escritorio entre 390 y 1280 px. */
+  --text-label: 12px;
   --text-sm: 14px;
+  --text-button: 15px;
   --text-base: 16px;
-  --text-lg: 20px;
-  --text-xl: 24px;
-  --text-title: clamp(32px, 2.6vw + 22px, 62px);
-  --text-display: clamp(48px, 6vw + 24px, 112px);
+  --text-card-name: 17px;
+  --text-wordmark: 20px;
+  --text-subtitle: clamp(17px, .34vw + .98rem, 20px);
+  --text-section: clamp(22px, .67vw + 1.21rem, 28px);
+  --text-title: clamp(28px, 1.35vw + 1.42rem, 40px);
+  --text-hero: clamp(36px, 2.25vw + 1.7rem, 56px);
+  /* Alias de la escala anterior, reducidos (~25 %) */
+  --text-lg: var(--text-subtitle);
+  --text-xl: var(--text-section);
+  --text-display: var(--text-hero);
   --leading-display: .95;
-  --leading-title: 1;
+  --leading-title: 1.1;
   --leading-body: 1.55;
+  /* Inter solo 400, 500 y 600. Archivo Black solo 400 (sin negrita sintética). */
   --weight-regular: 400;
   --weight-medium: 500;
   --weight-semibold: 600;
-  --weight-bold: 700;
 
   /* Bordes, foco y tamaños de detalle */
   --border-width: 1px;
@@ -102,11 +110,9 @@
   --skeleton-height: 16px;
   --skeleton-last-width: 60%;
 
-  /* Barra fija bajo la navegación (buscador del catálogo, CA-6.5): alto de la
-     barra + su margen vertical. */
-  --sticky-top: calc(var(--nav-height) + 2 * var(--space-3));
-  /* Alto aproximado de la barra del buscador fijo (etiqueta + campo + relleno). */
-  --search-bar-height: 96px;
+  /* Alto de la navegación fija: el foco no queda tapado al hacer scroll. El
+     buscador ya no es fijo (RC2-06). */
+  --sticky-top: calc(var(--nav-height) + var(--space-2));
 
   /* Catálogo */
   --card-min-width: 240px;
@@ -133,51 +139,66 @@
 }
 
 /* ---------------------------------------------------------------------
-   Dirección de arte v2 (15 dic 2026): estudio editorial, no plantilla.
-   Botones rectangulares negros, etiquetas en mayúsculas con tracking,
-   divisores finos en lugar de cajas. Ver DESIGN.md §3, §4 y §6.
+   Dirección de arte v3 (ronda 2, 15 dic 2026): premium, menos cajas, más rojo.
+   Ver DESIGN.md §3, §4 y §6.
    --------------------------------------------------------------------- */
 :root {
-  /* Neutros derivados (fondos secundarios y texto de etiquetas) */
-  --color-mist: #FAFAF8;
-  --color-graphite: #4A4843;
-  /* Rojo de marca más profundo: solo para el hover del botón acento */
+  /* Neutros fríos (sin beige). El fondo de página sigue siendo --color-white. */
+  --color-gray-50: #F5F5F5;
+  --color-gray-200: #E5E5E5;
+  --color-gray-500: #6B6B6B;
+  --color-gray-700: #3A3A3A;
+  /* Rojo de marca más profundo: hover del botón acento */
   --color-red-deep: #B5161B;
 
-  /* Botones y etiquetas: radio pequeño, no cápsulas */
-  --radius-button: 4px;
-  --radius-tag: 2px;
+  /* Capa sólida sobre fotos (sin degradados): solo texto blanco encima */
+  --overlay-photo: rgba(0, 0, 0, .6);
+  --overlay-strip: rgba(0, 0, 0, .62);
 
-  /* Titulares: interlineado y tracking intencionales */
-  --leading-tight: .9;
-  --tracking-display: -.02em;
+  /* Formas */
+  --radius-button: var(--radius-pill);
+  --button-min-height: 46px;
+  --border-width-button: 1.5px;
+  --shadow-hover: 0 14px 32px rgba(0, 0, 0, .08);
+
+  /* Foco: anillo doble (blanco dentro, negro fuera), visible sobre cualquier fondo */
+  --focus-ring-inner: var(--color-white);
+
+  /* Titulares */
   --tracking-title: -.01em;
   --tracking-label: .08em;
-  --tracking-button: .01em;
-  /* Título de sección (DESIGN.md §3: 26–32 px móvil, 34–48 px escritorio) */
-  --text-section: clamp(26px, 1.8vw + 19px, 44px);
-  /* Palabra de gran escala de la portada (FRAME) */
-  --text-hero: clamp(56px, 18vw + 1rem, 184px);
-  /* Palabra en serif dentro de un titular, relativa al titular */
-  --editorial-scale: .46em;
+  --editorial-scale: 1em;
 
-  /* Detalles de línea */
+  /* Líneas */
   --rule-width: 1px;
   --rule-strong: 2px;
-  --accent-bar: 24px;
-  --underline-offset: .2em;
+  --rule-active: 3px;
+  --accent-bar: 48px;
+  --underline-offset: .22em;
 
   /* Fotos de producto. Cambiar a multiply SOLO cuando se confirme que todas
-     las fotos tienen fondo blanco o claro (si no, quedan oscurecidas). */
+     las fotos tienen fondo blanco o claro. */
   --photo-blend: normal;
   --photo-hover-scale: 1.02;
 
-  /* Movimiento sutil: opacidad y desplazamientos pequeños */
+  /* Imágenes de fondo (client/src/assets/fondos) */
+  --hero-min-height: clamp(440px, 70vh, 640px);
+  --hero-position: 45% 60%;
+  --hero-position-wide: center 58%;
+  --band-height: clamp(240px, 9vw + 205px, 320px);
+  --band-photo-start: 40vw;
+  --band-position: center 35%;
+  --strip-height: 220px;
+  --strip-fade: 96px;
+  /* catalogo.jpg mide 657 × 245: a la altura de la franja, sin estirarla */
+  --strip-photo-width: calc(var(--strip-height) * 657 / 245);
+
+  /* Movimiento sutil */
   --ease-out: cubic-bezier(.2, .7, .2, 1);
   --motion-enter: 360ms;
   --shift-enter: 8px;
   --press-shift: 1px;
 
-  /* Vidrio de la barra: saturación del desenfoque */
+  /* Vidrio de la barra */
   --glass-saturate: 140%;
 }

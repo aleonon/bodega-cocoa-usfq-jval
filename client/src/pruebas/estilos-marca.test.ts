@@ -35,16 +35,18 @@ describe('rojo COCOA sobre fondos oscuros: solo texto grande o gráficos (≥ 3:
   }
 });
 
-describe('texto normal de la dirección de arte v2 (≥ 4.5:1)', () => {
+describe('texto normal de la dirección de arte v3 (≥ 4.5:1)', () => {
   const pares: [string, string][] = [
-    // Botón primario negro y botón acento al pasar el puntero
-    ['color-white', 'color-black'], ['color-white', 'color-red-deep'],
-    // Neutros nuevos: etiquetas en grafito y fondo bruma
-    ['color-graphite', 'color-white'], ['color-graphite', 'color-paper'],
-    ['color-graphite', 'color-soft'], ['color-graphite', 'color-mist'],
-    ['color-coal', 'color-mist'], ['color-muted', 'color-mist'], ['color-muted', 'color-soft'],
-    // Detalles rojos sobre fondos claros
-    ['color-red', 'color-paper'], ['color-red', 'color-mist'],
+    // Botón principal negro, acento rojo y su hover
+    ['color-white', 'color-black'], ['color-white', 'color-red'], ['color-white', 'color-red-deep'],
+    // Neutros fríos: secundario gris 500 y gris 700 sobre blanco y gris 50
+    ['color-gray-500', 'color-white'], ['color-gray-500', 'color-gray-50'],
+    ['color-gray-700', 'color-white'], ['color-gray-700', 'color-gray-50'],
+    ['color-coal', 'color-gray-50'],
+    // Bandas de carbón: etiquetas blancas y ayudas en gris 200
+    ['color-white', 'color-coal'], ['color-gray-200', 'color-coal'],
+    // Rojo sobre blanco y gris 50 (enlaces, palabra en cursiva)
+    ['color-red', 'color-white'], ['color-red', 'color-gray-50'],
     // Pie en carbón: créditos en línea clara
     ['color-line', 'color-coal'],
   ];
@@ -53,6 +55,12 @@ describe('texto normal de la dirección de arte v2 (≥ 4.5:1)', () => {
       expect(contraste(texto, fondo)).toBeGreaterThanOrEqual(4.5);
     });
   }
+});
+
+describe('contornos de control (≥ 3:1, WCAG 1.4.11)', () => {
+  it('chip: gris 500 sobre blanco', () => {
+    expect(contraste('color-gray-500', 'color-white')).toBeGreaterThanOrEqual(3);
+  });
 });
 
 describe('fuentes autoalojadas', () => {

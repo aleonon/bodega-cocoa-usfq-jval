@@ -4,10 +4,9 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
-/* El foco de teclado no queda tapado por la navegación fija (WCAG 2.4.11),
-   ni, en el catálogo, por el buscador fijo. */
+/* El foco de teclado no queda tapado por la navegación fija (WCAG 2.4.11).
+   El buscador del catálogo ya no es fijo (RC2-06, CA-6.5 cambiado). */
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: var(--sticky-top); }
-html:has([data-buscador-fijo]) { scroll-padding-top: calc(var(--sticky-top) + var(--search-bar-height)); }
 
 body {
   margin: 0;
@@ -18,6 +17,9 @@ body {
   font-size: var(--text-base);
   line-height: var(--leading-body);
   -webkit-font-smoothing: antialiased;
+  /* Sin negritas ni cursivas sintéticas: solo los pesos cargados (Inter 400/500/600,
+     Archivo Black 400, Instrument Serif Italic 400). */
+  font-synthesis: none;
 }
 
 h1, h2, h3 { margin: 0; color: var(--color-black); text-wrap: balance; }
@@ -32,17 +34,22 @@ a {
   transition: color var(--motion-fast) var(--ease-out);
 }
 a:hover { text-decoration-color: var(--color-red); }
+a:focus-visible { text-decoration-color: var(--color-red); }
 
 /* Controles nativos en negro (casillas, radios, rangos). */
 input, select, textarea { accent-color: var(--color-black); }
+/* Fechas y horas con números tabulares (las cifras no bailan al cambiar). */
+time, input[type='date'], input[type='time'], select { font-variant-numeric: tabular-nums; }
 input::placeholder, textarea::placeholder { color: var(--color-muted); opacity: 1; }
 
 ::selection { background: var(--color-red); color: var(--color-white); }
 
-/* Foco siempre visible (DESIGN.md §9) */
+/* Foco siempre visible (DESIGN.md §9): anillo doble de 3 px, blanco por dentro y
+   negro por fuera, para que se vea sobre fondos claros, oscuros, rojos o fotos. */
 :focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: var(--focus-ring-offset);
+  outline-offset: var(--focus-ring-width);
+  box-shadow: 0 0 0 var(--focus-ring-width) var(--focus-ring-inner);
 }
 
 /* Solo para lectores de pantalla */
