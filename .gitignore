@@ -24,3 +24,6 @@ supabase/sql/*.local.sql
 docs/diseno-referencias/
 
 datos-profesor/
+
+# Archivos de sistema de macOS
+.DS_Store
