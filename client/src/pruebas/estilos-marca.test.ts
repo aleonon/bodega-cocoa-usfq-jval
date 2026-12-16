@@ -45,6 +45,8 @@ describe('texto normal de la dirección de arte v2 (≥ 4.5:1)', () => {
     ['color-coal', 'color-mist'], ['color-muted', 'color-mist'], ['color-muted', 'color-soft'],
     // Detalles rojos sobre fondos claros
     ['color-red', 'color-paper'], ['color-red', 'color-mist'],
+    // Pie en carbón: créditos en línea clara
+    ['color-line', 'color-coal'],
   ];
   for (const [texto, fondo] of pares) {
     it(`${texto} sobre ${fondo}`, () => {

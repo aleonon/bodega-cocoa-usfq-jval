@@ -22,13 +22,49 @@
 .principal { flex: 1 0 auto; padding-block: var(--space-7) var(--space-9); }
 .principal:focus { outline: none; }
 
-.pie {
-  border-top: var(--border-width) solid var(--color-line);
-  background: var(--color-paper);
-  padding-block: var(--space-7);
+/* Entrada sutil de cada pantalla: opacidad y un desplazamiento pequeño, una sola vez.
+   Sin movimiento si la persona lo pide (además del bloque global de base.css). */
+@media (prefers-reduced-motion: no-preference) {
+  .principal > * { animation: entrar var(--motion-enter) var(--ease-out) both; }
 }
-.pieInterior { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4); }
-.marcaPie { font-family: var(--font-display); font-size: var(--text-lg); color: var(--color-black); }
-/* Lema como etiqueta en mayúsculas (la serif solo va en una palabra de un titular) */
-.lema { font-family: var(--font-body); font-size: var(--text-sm); font-weight: var(--weight-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-black); }
-.creditos { font-size: var(--text-sm); color: var(--color-muted); }
+@keyframes entrar {
+  from { opacity: 0; transform: translateY(var(--shift-enter)); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Pie en carbón (superficie oscura del moodboard). Texto blanco y línea clara: ≥ 4.5:1. */
+.pie {
+  background: var(--color-coal);
+  color: var(--color-white);
+  padding-block: var(--space-8) var(--space-7);
+}
+.pieInterior { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5); }
+.marcaPie {
+  font-family: var(--font-display);
+  font-size: var(--text-section);
+  line-height: var(--leading-tight);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+/* Lema como etiqueta en mayúsculas, con una barra roja (gráfico, no texto) */
+.lema {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-3);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-white);
+}
+.lema::before {
+  content: '';
+  flex: none;
+  inline-size: var(--accent-bar);
+  block-size: var(--rule-strong);
+  background: var(--color-red);
+}
+.creditos { font-size: var(--text-sm); color: var(--color-line); }

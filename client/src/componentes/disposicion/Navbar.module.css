@@ -21,6 +21,8 @@
   min-height: var(--control-min-height);
   font-family: var(--font-display);
   font-size: var(--text-lg);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
   color: var(--color-black);
   text-decoration: none;
 }
@@ -32,12 +34,15 @@
   gap: var(--space-2);
   min-height: var(--control-min-height);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width-strong) solid var(--color-coal);
+  border: var(--border-width) solid var(--color-black);
   border-radius: var(--radius-pill);
   background: var(--color-white);
-  color: var(--color-coal);
+  color: var(--color-black);
   font: inherit;
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   cursor: pointer;
 }
 
@@ -59,14 +64,36 @@
   min-height: var(--control-min-height);
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-pill);
-  color: var(--color-coal);
-  font-weight: var(--weight-semibold);
+  color: var(--color-black);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   text-decoration: none;
+  transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
 .enlace:hover { background: var(--color-soft); }
-button.enlace { border: 0; background: transparent; font: inherit; font-weight: var(--weight-semibold); cursor: pointer; }
-.nombre { max-width: var(--card-min-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.enlace[aria-current='page'] { background: var(--color-coal); color: var(--color-white); }
+button.enlace {
+  border: 0;
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  cursor: pointer;
+}
+/* El nombre o correo de la persona no se pasa a mayúsculas */
+.nombre {
+  max-width: var(--card-min-width);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  letter-spacing: normal;
+  text-transform: none;
+}
+/* Activo: relleno negro (no solo color: cambia la forma del enlace) */
+.enlace[aria-current='page'] { background: var(--color-black); color: var(--color-white); }
 
 /* Escritorio (64em = --breakpoint-nav) */
 @media (min-width: 64em) {
