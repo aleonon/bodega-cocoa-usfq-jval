@@ -18,7 +18,9 @@
   padding-inline: var(--gutter);
 }
 
-.pagina { display: flex; flex-direction: column; min-height: 100vh; }
+/* clip (no hidden): recorta lo que sale a ancho completo (héroe, banda) sin crear un
+   contenedor de scroll, así la navegación sigue fija y no hay scroll horizontal. */
+.pagina { display: flex; flex-direction: column; min-height: 100vh; overflow-x: clip; }
 .principal { flex: 1 0 auto; padding-block: var(--space-7) var(--space-9); }
 .principal:focus { outline: none; }
 
@@ -39,10 +41,12 @@
   padding-block: var(--space-8) var(--space-7);
 }
 .pieInterior { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5); }
+/* Wordmark / logotipo (excepción de Archivo Black bajo 28 px, DESIGN.md §3) */
 .marcaPie {
   font-family: var(--font-display);
-  font-size: var(--text-section);
-  line-height: var(--leading-tight);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-wordmark);
+  line-height: var(--leading-display);
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
   color: var(--color-white);
@@ -54,8 +58,8 @@
   gap: var(--space-3);
   margin-top: var(--space-3);
   font-family: var(--font-body);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--color-white);

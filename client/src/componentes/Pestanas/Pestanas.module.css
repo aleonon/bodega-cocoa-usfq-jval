@@ -1,26 +1,25 @@
+/* Pestañas (v3): Inter 500 de 14 px; la activa, en negro con subrayado rojo de 3 px
+   (forma y color, no solo color: DESIGN.md §9). Divisor de 1 px en gris 200. */
 .lista {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2) var(--space-5);
-  border-bottom: var(--rule-width) solid var(--color-black);
+  border-bottom: var(--rule-width) solid var(--color-gray-200);
 }
 .pestana {
   min-height: var(--control-min-height);
   min-width: var(--control-min-height);
   padding: var(--space-2) var(--space-1);
   border: 0;
-  border-bottom: var(--focus-ring-width) solid transparent;
+  border-bottom: var(--rule-active) solid transparent;
   margin-bottom: calc(var(--rule-width) * -1);
   background: transparent;
-  color: var(--color-graphite);
+  color: var(--color-gray-500);
   font: inherit;
   font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-medium);
   cursor: pointer;
   transition: color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
-.pestana:hover { color: var(--color-black); border-bottom-color: var(--color-line-strong); }
-/* Activa: color Y línea inferior gruesa en rojo de marca (gráfico ≥ 3:1; no solo color, DESIGN.md §9) */
-.pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-red); }
+.pestana:hover { color: var(--color-black); border-bottom-color: var(--color-gray-200); }
+.pestana[aria-selected='true'] { color: var(--color-black); font-weight: var(--weight-semibold); border-bottom-color: var(--color-red); }
