@@ -115,6 +115,8 @@ export function Entrar() {
   // --- Sin sesión: correo y código ---
   return (
     <div className={paginas.pagina}>
+      {/* Foto decorativa (entrar.jpg como fondo CSS): sin contenido ni foco. */}
+      <div className={estilos.fotoEntrar} aria-hidden="true" />
       <header className={paginas.cabecera}>
         <h1 className={paginas.titulo}>Entrar o registrarte</h1>
         <p className={paginas.bajada}>Con tu correo USFQ, sin contraseñas.</p>

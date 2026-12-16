@@ -53,3 +53,20 @@
 .datos { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-5); margin: 0; }
 .datos dt { color: var(--color-muted); font-size: var(--text-sm); }
 .datos dd { margin: 0; font-weight: var(--weight-semibold); }
+
+/* Entrar (2B): foto decorativa. Móvil: franja arriba; escritorio: panel a la izquierda,
+   a la misma altura que la cabecera y el formulario. Sin capa: no lleva texto encima. */
+.fotoEntrar {
+  min-height: var(--entrar-photo-strip);
+  border-radius: var(--radius-card);
+  background: var(--color-gray-50) url('../../assets/fondos/entrar.jpg') var(--entrar-photo-position) / cover no-repeat;
+}
+@media (min-width: 64em) {
+  div:has(> .fotoEntrar) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-content: start;
+    column-gap: var(--space-8);
+  }
+  .fotoEntrar { grid-column: 1; grid-row: 1 / span 2; min-height: var(--entrar-photo-min); }
+}
