@@ -170,6 +170,9 @@
   --nav-hover-bg: var(--color-white);
   /* Nombre de equipo en tarjeta */
   --leading-card-name: 1.3;
+  /* Pie: divisor sobre carbón (gris 700, decorativo) y ancho del lema */
+  --color-footer-rule: var(--color-gray-700);
+  --footer-lema-max: 16em;
   /* Lockup del héroe: interlineado de «Bodega / COCOA» */
   --leading-lockup: .9;
   /* Borde izquierdo del contenido del contenedor, para textos dentro de bandas a ancho completo */

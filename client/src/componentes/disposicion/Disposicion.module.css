@@ -34,13 +34,15 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Pie en carbón (superficie oscura del moodboard). Texto blanco y línea clara: ≥ 4.5:1. */
+/* Pie (2B): carbón, dos bloques con respiro y un solo divisor entre ellos.
+   Arriba la marca (wordmark) y el lema grande en Instrument Serif Italic blanca;
+   abajo, tras una línea de 1 px, los créditos en 14 px gris claro (13.2:1). */
 .pie {
   background: var(--color-coal);
   color: var(--color-white);
-  padding-block: var(--space-8) var(--space-7);
+  padding-block: var(--space-8) var(--space-6);
 }
-.pieInterior { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-5); }
+.pieInterior { display: flex; flex-direction: column; gap: var(--space-6); }
 /* Wordmark / logotipo (excepción de Archivo Black bajo 28 px, DESIGN.md §3) */
 .marcaPie {
   font-family: var(--font-display);
@@ -51,24 +53,29 @@
   text-transform: uppercase;
   color: var(--color-white);
 }
-/* Lema como etiqueta en mayúsculas, con una barra roja (gráfico, no texto) */
 .lema {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  margin-top: var(--space-3);
-  font-family: var(--font-body);
-  font-size: var(--text-label);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  max-width: var(--footer-lema-max);
+  margin-top: var(--space-4);
+  font-family: var(--font-editorial);
+  font-style: italic;
+  font-weight: var(--weight-regular);
+  font-size: var(--text-phrase);
+  line-height: var(--leading-title);
   color: var(--color-white);
 }
-.lema::before {
-  content: '';
-  flex: none;
-  inline-size: var(--accent-bar);
-  block-size: var(--rule-strong);
-  background: var(--color-red);
+.creditos {
+  padding-top: var(--space-5);
+  border-top: var(--rule-width) solid var(--color-footer-rule);
+  font-size: var(--text-sm);
+  color: var(--color-gray-200);
 }
-.creditos { font-size: var(--text-sm); color: var(--color-line); }
+/* Escritorio (64em): la marca y el lema en columnas alineadas; créditos debajo. */
+@media (min-width: 64em) {
+  .pieInterior > div {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: baseline;
+    column-gap: var(--space-6);
+  }
+  .lema { margin-top: 0; }
+}

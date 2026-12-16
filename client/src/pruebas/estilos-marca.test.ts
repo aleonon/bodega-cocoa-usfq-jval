@@ -67,6 +67,15 @@ describe('ronda 2B (≥ 4.5:1)', () => {
   });
 });
 
+describe('pie en carbón (≥ 4.5:1)', () => {
+  it('lema y marca: blanco sobre carbón', () => {
+    expect(contraste('color-white', 'color-coal')).toBeGreaterThanOrEqual(4.5);
+  });
+  it('créditos: gris 200 sobre carbón', () => {
+    expect(contraste('color-gray-200', 'color-coal')).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
 describe('contornos de control (≥ 3:1, WCAG 1.4.11)', () => {
   it('chip: gris 500 sobre blanco', () => {
     expect(contraste('color-gray-500', 'color-white')).toBeGreaterThanOrEqual(3);
