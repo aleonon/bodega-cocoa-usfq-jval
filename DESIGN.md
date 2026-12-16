@@ -91,11 +91,12 @@ Todos los tamaños son tokens en `tokens.css` (`clamp()` entre 390 y 1280 px).
 
 | Uso | Móvil | Escritorio | Token | Estilo |
 | --- | ---: | ---: | --- | --- |
-| Titular de portada | 36 px | 56 px | `--text-hero` | Archivo Black 400, mayúsculas, interlineado 0.95, tracking −0.01em |
+| Titular de portada (lockup) | 42 px | 66 px | `--text-hero` | «Bodega» en Instrument Serif Italic encima de «COCOA» en Archivo Black blanco sobre un bloque rojo sólido; interlineado 0.9, pegados y alineados a la izquierda |
+| Frase de la banda roja | 28 px | 44 px | `--text-phrase` | Instrument Serif Italic, blanca sobre rojo sólido |
 | Título de página | 28 px | 40 px | `--text-title` | Archivo Black 400, mayúsculas, línea roja de 2 px debajo |
 | Título de sección | 22 px | 28 px | `--text-section` | **Inter 600** en todos los tamaños |
 | Subtítulo | 17 px | 20 px | `--text-subtitle` | Inter |
-| Nombre de equipo en tarjeta | 17 px | 17 px | `--text-card-name` | Inter 600 |
+| Nombre de equipo en tarjeta | 17 px | 17 px | `--text-card-name` | Inter 600, interlineado 1.3 |
 | Cuerpo | 16 px | 16 px | `--text-base` | Inter 400, interlineado 1.55 |
 | Botón | 15 px | 15 px | `--text-button` | Inter 600 |
 | Secundario | 14 px | 14 px | `--text-sm` | Inter 400/500 |
@@ -103,7 +104,7 @@ Todos los tamaños son tokens en `tokens.css` (`clamp()` entre 390 y 1280 px).
 
 - **Archivo Black** solo en titulares de 28 px o más, siempre con peso 400 (sin negrita sintética: `font-synthesis: none`).
 - **Excepción wordmark / logotipo:** «Bodega COCOA.» en la navegación y el pie va en Archivo Black a 20 px (`--text-wordmark`).
-- **Instrument Serif Italic:** como máximo una palabra por titular, de 28 px o más; en rojo sobre fondo claro, en blanco sobre foto.
+- **Instrument Serif Italic:** como máximo una palabra por titular, de 28 px o más; en rojo sobre fondo claro, en blanco sobre foto. Única frase entera aprobada: la de la banda roja de la portada.
 - Fechas y horas con números tabulares. Las etiquetas de 12 px son solo rótulos breves en mayúsculas; los textos informativos, estados y ayudas siguen en 14 px o más.
 
 Fuentes autoalojadas, solo subconjunto latino (incluye ñ y tildes). No condensar ni estirar horizontalmente Archivo Black. Texto de lectura alineado a la izquierda.
@@ -126,14 +127,16 @@ Fuentes autoalojadas, solo subconjunto latino (incluye ñ y tildes). No condensa
 | --- | --- | --- |
 | `--radius-control` | 12 px | Campos de formulario y avisos |
 | `--radius-button` | 999 px | Botones: píldora (v3) |
-| `--radius-card` | 20 px | Tarjetas (sin sombra; sombra suave solo al pasar el cursor) |
+| `--radius-card` | 20 px | Tarjetas y fotos: sin sombra; al pasar el cursor o con foco, sombra roja suave `--shadow-card-hover` (rojo al 16 %, 0 12 px 32 px, 200 ms, sin movimiento) |
 | `--radius-panel` | 28 px | Bandas de carbón (búsqueda, disponibilidad) y franja del catálogo |
 | `--radius-product` | 20 px | Fotografía de producto sobre gris 50 |
-| `--radius-pill` | 999 px | Botones, chips, contador del carrito e insignias de estado |
+| `--radius-pill` | 999 px | Cápsula de navegación, botones, chips, contador del carrito e insignias de estado |
 | `--shadow-panel` | `0 16px 40px rgba(0,0,0,.07)` | Superficies elevadas grandes |
 | `--shadow-soft` | `0 10px 28px rgba(0,0,0,.05)` | Elevación discreta |
 
 **Retícula recomendada (propuesta del equipo):** escritorio de 12 columnas; tablet de 8; móvil de 4. Contenedor máximo cercano a 1320 px, con márgenes fluidos y amplios. La portada puede usar asimetría editorial, pero la tabla, el carrito, el calendario y el checkout deben usar retículas predecibles.
+
+**Fotos de producto:** sobre gris 50 con `mix-blend-mode: multiply` (el fondo blanco se integra). **Fondos fotográficos:** decorativos, solo CSS; texto encima solo blanco y sobre capa negra sólida (60–62 %). Entrar lleva `entrar.jpg` en un panel (escritorio) o franja de 180 px (móvil).
 
 **Dirección de arte v3 (ronda 2):** botones y chips en píldora; campos con radio de 12 px; tarjetas de 20 px. Líneas de 1 px en gris 200 y espacio negativo en lugar de encerrar todo en cajas. Foco: anillo doble de 3 px (blanco por dentro, negro por fuera).
 
@@ -196,7 +199,7 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   /* Liquid Glass selectivo */
   --glass-surface: rgba(255, 255, 255, .8);
   --glass-border: rgba(255, 255, 255, .92);
-  --glass-blur: 12px;
+  --glass-blur: 18px;
   --glass-shadow: 0 10px 34px rgba(0, 0, 0, .08);
 
   /* Interacción */
@@ -215,8 +218,8 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
   box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(130%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(130%);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or
@@ -250,7 +253,7 @@ No usar glass encima de fondos que cambien la legibilidad del texto ni en tablas
 
 | Componente | Forma y tipografía | Contenido / comportamiento obligatorio |
 | --- | --- | --- |
-| **Navbar** | Barra fija de ancho completo en vidrio fino, línea inferior de 1 px, Inter 500 de 14 px; activo con subrayado rojo de 3 px | Logo, catálogo, espacios, mis reservas, perfil; enlaces claros; en móvil priorizar acciones principales |
+| **Navbar** | Cápsula flotante fija en liquid glass (radio completo, blur y saturación, brillo de borde, sombra suave, alternativa opaca); Inter 500 de 14 px; activo con subrayado rojo de 3 px; hover y foco con texto rojo sobre píldora blanca opaca (5.1:1) | Logo, catálogo, espacios, mis reservas, perfil; enlaces claros; en móvil priorizar acciones principales |
 | **Navegación móvil** | Cápsula flotante o barra inferior compacta | Etiquetas comprensibles e iconos; estado activo; no superponer al botón de checkout ni contenido importante |
 | **Botón primario** | Negro `#000000` con texto blanco, píldora de 44–48 px, Inter 600 de 15 px; al pasar el cursor, rojo | Una acción principal; nombre accionable («Enviar solicitud»), nunca «Reserva confirmada» antes de aprobación |
 | **Botón secundario** | Transparente, borde negro de 1,5 px, píldora | Acciones auxiliares o retorno |
@@ -259,7 +262,7 @@ No usar glass encima de fondos que cambien la legibilidad del texto ni en tablas
 | **Acción destructiva** | Sin relleno rojo: borde oscuro, icono y texto explícito | Rechazar, Bloquear: el rojo de marca no debe confundirse con error |
 | **Campo / formulario** | Inter 16 px, etiqueta persistente, borde visible | Ayuda breve, errores debajo del campo, validación sin borrar los datos ingresados |
 | **Buscador** | Banda de carbón con radio grande, etiqueta blanca y campo blanco; **no es fija** (RC2-06) | Buscar por nombre / categoría / tipo; permitir vaciar y recuperar resultados |
-| **Filtros y calendario** | Chips en píldora (seleccionado: negro con ✓); disponibilidad en banda de carbón con la acción en rojo | Mostrar seleccionado, no disponible y habilitado con texto y diferencia visual; horario 24 h y bloques previstos de 30 min |
+| **Filtros y calendario** | Chips en píldora (seleccionado: negro con ✓). En el catálogo, la disponibilidad es un `<details>` nativo **cerrado por defecto** (RC2-07) en una banda de carbón con chevron CSS; se abre si la URL ya trae fechas. «Consultar» en rojo solo ahí; en el Carrito, el selector queda secundario | Mostrar seleccionado, no disponible y habilitado con texto y diferencia visual; horario 24 h y bloques previstos de 30 min |
 | **Tarjeta de equipo** | Superficie clara; imagen amplia, radio de producto, Inter | Foto verificable, nombre, tipo, datos pertinentes, disponibilidad para fechas elegidas y acción «Ver equipo» |
 | **Tarjeta de espacio** | Fotografía que muestre el espacio real | Nombre, capacidad/detalles configurados, fechas disponibles y si se reserva completo o por estación |
 | **Detalle de recurso** | Retícula imagen/información, móvil apilado | Hasta tres imágenes, descripción y datos del PRD, selector de fechas, CTA para añadir al carrito |
