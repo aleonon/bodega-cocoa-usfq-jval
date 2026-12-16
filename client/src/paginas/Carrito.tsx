@@ -17,6 +17,7 @@ import { TarjetaVacia } from '../componentes/TarjetaVacia/TarjetaVacia';
 import { useSesion } from '../estado/Sesion';
 import { AVISO_PENDIENTE } from '../estado/useAgregarAlCarrito';
 import { fechaHora, isoEcuador, minutosRestantes, partesEcuador, yaPaso } from '../utils/fechas';
+import { horaPermitidaOVacia } from '../utils/horario';
 import paginas from './Catalogo.module.css';
 import { useTituloDocumento } from './useTituloDocumento';
 
@@ -35,6 +36,11 @@ function valoresDe(c: TipoCarrito | null): ValoresVentana {
   const f = partesEcuador(c.fin);
   return { fechaInicio: i.fecha, horaInicio: i.hora, fechaFin: f.fecha, horaFin: f.hora };
 }
+/** Lo que el selector muestra al cargar: una hora guardada fuera del horario queda «sin elegir». */
+const valoresElegibles = (c: TipoCarrito | null): ValoresVentana => {
+  const v = valoresDe(c);
+  return { ...v, horaInicio: horaPermitidaOVacia(v.horaInicio), horaFin: horaPermitidaOVacia(v.horaFin) };
+};
 const mismaVentana = (a: ValoresVentana, b: ValoresVentana) =>
   a.fechaInicio === b.fechaInicio && a.horaInicio === b.horaInicio && a.fechaFin === b.fechaFin && a.horaFin === b.horaFin;
 
@@ -158,7 +164,7 @@ function CarritoHabilitado() {
       ([r, h]) => {
         if (!vigente) return;
         setHorario(h);
-        setVentana(valoresDe(r.carrito));
+        setVentana(valoresElegibles(r.carrito));
         aplicar(r);
         setCarga({ tipo: 'listo' });
       },
@@ -244,6 +250,8 @@ function CarritoHabilitado() {
     });
   }
 
+  // Sin filtrar: si la ventana guardada está fuera del horario, no coincide con lo que
+  // muestra el selector («Elige la hora») y no deja enviar hasta elegir otra.
   const ventanaGuardada = valoresDe(carrito);
   const ventanaVigente = Boolean(carrito?.inicio) && mismaVentana(ventana, ventanaGuardada);
   const lineas = carrito?.lineas ?? [];

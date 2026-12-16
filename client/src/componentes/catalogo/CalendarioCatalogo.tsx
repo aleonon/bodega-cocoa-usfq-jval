@@ -1,11 +1,12 @@
 // Calendario del catálogo (CA-6.3, CA-6.4). Reutiliza el selector de ventana del
-// carrito (SelectorVentana, sin editarlo) y las horas de app_settings (leerHorario).
+// carrito (SelectorVentana, sin editarlo); las horas salen de utils/horario.
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import type { Horario } from '../../api/carrito';
 import { AVISO_SIN_SESION_DISPONIBILIDAD, type EstadoDisponibilidad } from '../../estado/useDisponibilidad';
 import { errorDeRango } from '../../utils/disponibilidad';
 import { isoEcuador, partesEcuador } from '../../utils/fechas';
+import { horaPermitidaOVacia } from '../../utils/horario';
 import { clasesBoton } from '../Boton/clasesBoton';
 import { SelectorVentana, type ValoresVentana } from '../carrito/SelectorVentana';
 import { MensajeError } from '../MensajeError/MensajeError';
@@ -14,11 +15,13 @@ import estilos from './Catalogo.module.css';
 const valoresDe = (desde: string | null, hasta: string | null): ValoresVentana => {
   const a = desde && !Number.isNaN(Date.parse(desde)) ? partesEcuador(desde) : null;
   const b = hasta && !Number.isNaN(Date.parse(hasta)) ? partesEcuador(hasta) : null;
-  return { fechaInicio: a?.fecha ?? '', horaInicio: a?.hora ?? '', fechaFin: b?.fecha ?? '', horaFin: b?.hora ?? '' };
+  // Una hora fuera del horario (enlace viejo) se muestra como «Elige la hora».
+  return { fechaInicio: a?.fecha ?? '', horaInicio: horaPermitidaOVacia(a?.hora ?? ''),
+    fechaFin: b?.fecha ?? '', horaFin: horaPermitidaOVacia(b?.hora ?? '') };
 };
 
 type Props = {
-  /** Horario de app_settings; la página lo carga (también lo usa para validar la URL). */
+  /** Horario de app_settings; la página lo carga. Las horas salen de utils/horario. */
   horario: { tipo: 'cargando' } | { tipo: 'error'; reintentar: () => void } | { tipo: 'listo'; datos: Horario };
   desde: string | null;
   hasta: string | null;
@@ -48,7 +51,7 @@ export function CalendarioCatalogo({ horario, desde, hasta, errorUrl, ahora, est
     }
     const nuevoDesde = isoEcuador(fechaInicio, horaInicio);
     const nuevoHasta = isoEcuador(fechaFin, horaFin);
-    const problema = errorDeRango(nuevoDesde, nuevoHasta, Date.now(), horario.tipo === 'listo' ? horario.datos : undefined);
+    const problema = errorDeRango(nuevoDesde, nuevoHasta, Date.now());
     setError(problema);
     if (!problema) alElegir(nuevoDesde, nuevoHasta); // la consulta la dispara el cambio de URL
   }

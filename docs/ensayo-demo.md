@@ -22,7 +22,7 @@ Nunca usen cuentas de demostración que estén en `admin_emails`. No escriban co
 
 1. **Sesiones abiertas:** el administrador, en el perfil 1, y el estudiante, en el perfil 2. El teléfono, sin sesión. El código llega por correo y el correo integrado de Supabase tiene un límite de 2 correos por hora ([supabase-pasos-manuales.md](supabase-pasos-manuales.md), paso 6): **no dependan de pedir un código en vivo**.
 2. **Cuenta pendiente:** registren una cuenta de prueba hasta que quede «Pendiente» en `/admin` → Cuentas. Sirve para el paso «aprobar». Si prefieren mostrar «Crear cuenta», tengan a mano un correo USFQ de prueba que no exista (queda «Esperando primer ingreso»).
-3. **Solicitudes con fechas futuras**, todas con retiro entre 08:30 y 17:00 y horas en punto o y media:
+3. **Solicitudes con fechas futuras**, con retiro y devolución de 10:00 a 13:00 o de 14:30 a 17:00, cada 30 minutos (la app solo ofrece esas horas):
    - **S1, pendiente:** la de reserva, por si el envío en vivo falla. Por ejemplo, el jueves 17 dic de 10:00 a 12:00.
    - **S2, aprobada:** para «Editar» y luego «Entregar». Por ejemplo, el viernes 18 dic de 10:00 a 13:00. Entregar antes del inicio está permitido y queda marcado en `audit_log` ([P15](preguntas-abiertas.md)). Lo que no se puede es entregar después del fin.
    - Al editar, el **nuevo** inicio debe ser futuro y cumplir el horario de retiro ([P13](preguntas-abiertas.md)). Al editar S2, elijan otro día futuro.
@@ -81,7 +81,7 @@ Regla: **no depurar en vivo**. Se dice una frase, se muestra la captura y se sig
 | «Enviar solicitud» dice que un equipo ya no está disponible | «Es la regla de todo o nada: otra solicitud lo tiene.» Cambien la fecha o usen S1 |
 | «Run workflow» sale en rojo o el correo no llega | «El envío depende del SMTP; lo dejamos en cola y se reintenta hasta 5 veces.» Muestren la captura del correo del ensayo |
 | El PDF no se descarga (sobre todo en Safari) | «La entrega ya quedó registrada; el PDF se vuelve a generar con "Descargar PDF".» Pasen a Chrome o muestren la captura |
-| «El inicio debe ser en el futuro.» al editar | Elijan un día futuro, entre las 08:30 y las 17:00, en horas en punto o y media |
+| «El inicio debe ser en el futuro.» al editar | Elijan un día futuro y una hora de 10:00 a 13:00 o de 14:30 a 17:00, cada 30 minutos |
 | Cualquier otro error | Lean el mensaje en voz alta (está en español), muestren la captura de ese paso y sigan |
 
 **Capturas que hay que tomar en el ensayo:** portada; catálogo con un rango y tarjetas «Disponible»/«No disponible»; `/entrar` con el error de Gmail; Cuentas → Pendientes; barra con el contador; carrito con fechas y «Disponible»; «Mis solicitudes» con «Pendiente de aprobación» y la hora; ejecución verde de Actions; correo «Tienes una solicitud nueva»; edición guardada; checklist; el PDF abierto; «Devuelta»; perfil con estrellas; chip «Bloqueadas».

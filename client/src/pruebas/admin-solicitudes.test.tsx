@@ -61,6 +61,9 @@ const producto = (id: number, nombre: string): Producto => ({
   id, nombre, slug: `p-${id}`, categoria: 'Audio', marca: null, imagenUrl: null, unidades: 3,
 });
 const HORARIO = { intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null };
+// Horario de atención (15 dic 2026), escrito a mano a propósito: no se importa de utils/horario.
+const HORAS_NUEVAS = ['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
+  '14:30', '15:00', '15:30', '16:00', '16:30', '17:00'];
 
 beforeEach(() => {
   vi.mocked(cuenta.obtenerMiPerfil).mockResolvedValue(perfil());
@@ -427,7 +430,7 @@ describe('CA-9.1 · editar en la misma tarjeta', () => {
 
     await usuario.clear(within(form).getByLabelText('Retiro: fecha'));
     await usuario.type(within(form).getByLabelText('Retiro: fecha'), '2099-01-11');
-    await usuario.selectOptions(within(form).getByLabelText('Retiro: hora'), '14:00');
+    await usuario.selectOptions(within(form).getByLabelText('Retiro: hora'), '14:30');
     await usuario.clear(within(form).getByLabelText('Devolución: fecha'));
     await usuario.type(within(form).getByLabelText('Devolución: fecha'), '2099-01-11');
     await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '16:30');
@@ -451,7 +454,7 @@ describe('CA-9.1 · editar en la misma tarjeta', () => {
     await usuario.dblClick(within(form).getByRole('button', { name: 'Guardar cambios' }));
     expect(api.editarSolicitud).toHaveBeenCalledTimes(1);
     expect(api.editarSolicitud).toHaveBeenCalledWith(42, {
-      inicio: '2099-01-11T14:00:00-05:00', fin: '2099-01-11T16:30:00-05:00', motivo: 'Pedido del docente',
+      inicio: '2099-01-11T14:30:00-05:00', fin: '2099-01-11T16:30:00-05:00', motivo: 'Pedido del docente',
       items: [{ productoId: 2, cantidad: 3 }, { productoId: 7, cantidad: 1 }],
     });
     // Mientras espera: botones deshabilitados.
@@ -518,6 +521,38 @@ describe('CA-9.1 · editar en la misma tarjeta', () => {
     expect(within(t).getByRole('button', { name: 'Editar' })).toHaveFocus();
     expect(api.editarSolicitud).not.toHaveBeenCalled();
   });
+
+  it('las horas ofrecidas son solo las del horario de atención (10:00–13:00 y 14:30–17:00)', async () => {
+    const usuario = userEvent.setup();
+    montar();
+    const { form } = await abrirEditor(usuario);
+    const opciones = (etiqueta: string) =>
+      within(within(form).getByLabelText(etiqueta)).getAllByRole('option').map((o) => o.textContent);
+    expect(opciones('Retiro: hora')).toEqual(['Elige la hora', ...HORAS_NUEVAS]);
+    expect(opciones('Devolución: hora')).toEqual(['Elige la hora', ...HORAS_NUEVAS]);
+    expect(within(form).getByLabelText('Retiro: hora')).toHaveAccessibleDescription(
+      'Hora de Ecuador, formato 24 h. Retiros y devoluciones de 10:00 a 13:00 y de 14:30 a 17:00, cada 30 minutos.');
+  });
+
+  it('una solicitud con horas del horario anterior las muestra como opción actual y se guarda sin perderlas', async () => {
+    // 08:30–17:30 del 10 de enero de 2099, hora de Ecuador: fuera del horario nuevo.
+    vi.mocked(api.listarSolicitudesAdmin).mockResolvedValue([solicitud({ inicio: '2099-01-10T13:30:00Z', fin: '2099-01-10T22:30:00Z' })]);
+    vi.mocked(api.editarSolicitud).mockReturnValue(new Promise(() => {}));
+    const usuario = userEvent.setup();
+    montar();
+    const { form } = await abrirEditor(usuario);
+    const retiro = within(form).getByLabelText('Retiro: hora');
+    const devolucion = within(form).getByLabelText('Devolución: hora');
+    expect(retiro).toHaveValue('08:30');
+    expect(devolucion).toHaveValue('17:30');
+    expect(within(retiro).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige la hora', '08:30', ...HORAS_NUEVAS]);
+    expect(within(devolucion).getAllByRole('option').map((o) => o.textContent)).toEqual(['Elige la hora', '17:30', ...HORAS_NUEVAS]);
+    await usuario.click(within(form).getByRole('button', { name: 'Agregar una unidad de Trípode' }));
+    await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
+    expect(api.editarSolicitud).toHaveBeenCalledWith(42, expect.objectContaining({
+      inicio: '2099-01-10T08:30:00-05:00', fin: '2099-01-10T17:30:00-05:00',
+    }));
+  });
 });
 
 describe('CA-9.2 · errores junto al ítem o a las fechas', () => {
@@ -556,7 +591,7 @@ describe('CA-9.2 · errores junto al ítem o a las fechas', () => {
     const usuario = userEvent.setup();
     montar();
     const { form } = await abrirEditor(usuario);
-    await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '09:00');
+    await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '10:00'); // igual al inicio
     await usuario.click(within(form).getByRole('button', { name: 'Guardar cambios' }));
     expect(await within(form).findByText('La fecha de fin debe ser posterior a la de inicio.')).toBeInTheDocument();
     await usuario.selectOptions(within(form).getByLabelText('Devolución: hora'), '12:00');

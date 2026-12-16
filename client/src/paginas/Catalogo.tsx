@@ -56,14 +56,15 @@ export function Catalogo() {
 
   const termino = normalizar(q);
 
-  // Horario de app_settings: arma el selector y valida el rango que llega por la URL.
+  // Horario de app_settings: hasta tenerlo no se muestra el selector ni se consulta. Las horas
+  // y su validación salen de utils/horario.
   const horario = useCarga(leerHorario);
   const datosHorario = horario.estado.tipo === 'listo' ? horario.estado.datos : null;
 
-  // Rango de la URL (?desde=&hasta=, ISO). Si no es válido (fechas, futuro, horario y
-  // pasos de 30 min) no se consulta y el error se muestra junto a los campos. Hasta
+  // Rango de la URL (?desde=&hasta=, ISO). Si no es válido (fechas, futuro u horas fuera
+  // de utils/horario) no se consulta y el error se muestra junto a los campos. Hasta
   // tener el horario no se consulta.
-  const errorUrl = desde && hasta && datosHorario ? errorDeRango(desde, hasta, ahora, datosHorario) : null;
+  const errorUrl = desde && hasta && datosHorario ? errorDeRango(desde, hasta, ahora) : null;
   const rango = desde && hasta && datosHorario && !errorUrl ? { desde, hasta } : null;
   // Ids a consultar: equipos + componentes de kits. Se espera a que ambas listas se
   // resuelvan para hacer UNA sola consulta por rango.

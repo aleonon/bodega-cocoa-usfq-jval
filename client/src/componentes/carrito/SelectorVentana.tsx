@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, type FormEvent } from 'react';
 import type { Horario } from '../../api/carrito';
-import { horasDelDia, partesEcuador } from '../../utils/fechas';
+import { partesEcuador } from '../../utils/fechas';
+import { HORARIO_EN_TEXTO, HORAS_PERMITIDAS } from '../../utils/horario';
 import { Boton } from '../Boton/Boton';
 import estilos from './Carrito.module.css';
 
@@ -8,6 +9,7 @@ export type ValoresVentana = { fechaInicio: string; horaInicio: string; fechaFin
 
 type Props = {
   valores: ValoresVentana;
+  /** Reglas de app_settings. Las horas ofrecidas ya no salen de aquí sino de HORAS_PERMITIDAS. */
   horario: Horario;
   error: string | null;
   /** Instante actual (ms), para el mínimo del calendario. */
@@ -18,16 +20,16 @@ type Props = {
   onEnviar: (evento: FormEvent<HTMLFormElement>) => void;
   /** Leyenda del grupo de fechas. Por defecto, «Fechas de retiro y devolución». */
   titulo?: string;
-  /** Texto de ayuda bajo la leyenda. Por defecto, el del carrito (ventana única, 24 h, intervalos y horario de retiro). */
+  /** Texto de ayuda bajo la leyenda. Por defecto, el del carrito (ventana única, 24 h y horario de atención). */
   ayuda?: string;
 };
 
 /**
  * Una sola ventana de retiro y devolución para todo el carrito (CA-3.3), en hora de
- * Ecuador y 24 h. Las horas salen de app_settings; la base vuelve a validar todo.
+ * Ecuador y 24 h. Las horas salen de HORAS_PERMITIDAS (utils/horario); la base vuelve a validar todo.
  */
 export function SelectorVentana({
-  valores, horario, error, ahora, cargando, deshabilitado, onCambiar, onEnviar,
+  valores, error, ahora, cargando, deshabilitado, onCambiar, onEnviar,
   titulo = 'Fechas de retiro y devolución', ayuda,
 }: Props) {
   const id = useId();
@@ -37,8 +39,6 @@ export function SelectorVentana({
   const idAyuda = `${id}-ayuda`;
   const idError = `${id}-error`;
   const hoy = partesEcuador(ahora).fecha;
-  const horasRetiro = horasDelDia(horario.intervalo, horario.retiroDesde, horario.retiroHasta);
-  const horasDevolucion = horasDelDia(horario.intervalo, horario.devolucionDesde, horario.devolucionHasta);
   const describe = error ? `${idAyuda} ${idError}` : idAyuda;
   const cambiar = (campo: keyof ValoresVentana) =>
     (e: { target: { value: string } }) => onCambiar({ ...valores, [campo]: e.target.value });
@@ -51,7 +51,7 @@ export function SelectorVentana({
         value={valores[campo]} onChange={cambiar(campo)} aria-invalid={error ? true : undefined} aria-describedby={describe} />
     </div>
   );
-  const campoHora = (campo: 'horaInicio' | 'horaFin', etiqueta: string, horas: string[]) => (
+  const campoHora = (campo: 'horaInicio' | 'horaFin', etiqueta: string, horas: readonly string[]) => (
     <div className={estilos.campo}>
       <label className={estilos.etiqueta} htmlFor={`${id}-${campo}`}>{etiqueta}</label>
       <select id={`${id}-${campo}`} className={estilos.entrada} required value={valores[campo]} onChange={cambiar(campo)}
@@ -62,21 +62,18 @@ export function SelectorVentana({
     </div>
   );
 
-  const ayudaRetiro = horario.retiroDesde && horario.retiroHasta
-    ? ` Los retiros empiezan entre ${horario.retiroDesde} y ${horario.retiroHasta}.` : '';
-
   return (
     <form className={estilos.panel} onSubmit={onEnviar} noValidate>
       <fieldset className={estilos.grupo}>
         <legend className={estilos.leyenda}>{titulo}</legend>
         <p id={idAyuda} className={estilos.ayuda}>
-          {ayuda ?? `Una sola ventana para todo el carrito. Hora de Ecuador, formato 24 h, en intervalos de ${horario.intervalo} minutos.${ayudaRetiro}`}
+          {ayuda ?? `Una sola ventana para todo el carrito. Hora de Ecuador, formato 24 h. Retiros y devoluciones ${HORARIO_EN_TEXTO}.`}
         </p>
         <div className={estilos.rejilla}>
           {campoFecha('fechaInicio', 'Retiro: fecha', hoy)}
-          {campoHora('horaInicio', 'Retiro: hora', horasRetiro)}
+          {campoHora('horaInicio', 'Retiro: hora', HORAS_PERMITIDAS)}
           {campoFecha('fechaFin', 'Devolución: fecha', valores.fechaInicio > hoy ? valores.fechaInicio : hoy)}
-          {campoHora('horaFin', 'Devolución: hora', horasDevolucion)}
+          {campoHora('horaFin', 'Devolución: hora', HORAS_PERMITIDAS)}
         </div>
         {error && <p id={idError} className={estilos.errorCampo} role="alert">{error}</p>}
       </fieldset>

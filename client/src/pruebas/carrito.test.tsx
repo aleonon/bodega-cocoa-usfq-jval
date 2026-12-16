@@ -51,6 +51,9 @@ const carritoCon = (cambios: Partial<Carrito> = {}): Carrito => ({
 });
 // 10:00–12:00 del 10 de enero de 2099, hora de Ecuador (UTC−5).
 const CON_VENTANA = { inicio: '2099-01-10T15:00:00Z', fin: '2099-01-10T17:00:00Z' };
+// Horario de atención (15 dic 2026), escrito a mano a propósito: no se importa de utils/horario.
+const HORAS_NUEVAS = ['10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00',
+  '14:30', '15:00', '15:30', '16:00', '16:30', '17:00'];
 const resp = (c: Carrito | null, aviso: string | null = null): RespuestaCarrito => ({ carrito: c, aviso });
 
 beforeEach(() => {
@@ -181,15 +184,26 @@ describe('CA-3.2 · el carrito vence a los 60 minutos', () => {
 });
 
 describe('CA-3.3 · una sola ventana, hora de Ecuador y 24 h', () => {
-  it('las horas de retiro salen de app_settings (08:30–17:00 cada 30 min)', async () => {
+  it('retiro y devolución ofrecen solo el horario de atención (10:00–13:00 y 14:30–17:00, cada 30 min)', async () => {
     abrir();
-    const retiro = await screen.findByLabelText('Retiro: hora');
-    const horas = within(retiro).getAllByRole('option').map((o) => o.textContent);
-    expect(horas[1]).toBe('08:30');
-    expect(horas.at(-1)).toBe('17:00');
-    expect(horas).toHaveLength(1 + 18);
-    const devolucion = within(screen.getByLabelText('Devolución: hora')).getAllByRole('option');
-    expect(devolucion).toHaveLength(1 + 48); // sin horario de devolución definido en 04_reservas.sql
+    const opciones = async (etiqueta: string) =>
+      within(await screen.findByLabelText(etiqueta)).getAllByRole('option').map((o) => o.textContent);
+    expect(await opciones('Retiro: hora')).toEqual(['Elige la hora', ...HORAS_NUEVAS]);
+    expect(await opciones('Devolución: hora')).toEqual(['Elige la hora', ...HORAS_NUEVAS]);
+  });
+
+  it('una ventana guardada fuera del horario se muestra «sin elegir» y no deja enviar', async () => {
+    // 08:30–13:30 del 10 de enero de 2099 (válida con el horario anterior).
+    vi.mocked(carrito.obtenerCarrito).mockResolvedValue(resp(carritoCon({ inicio: '2099-01-10T13:30:00Z', fin: '2099-01-10T18:30:00Z' })));
+    abrir();
+    expect(await screen.findByLabelText('Retiro: hora')).toHaveValue('');
+    expect(screen.getByLabelText('Devolución: hora')).toHaveValue('');
+    expect(screen.getByLabelText('Retiro: fecha')).toHaveValue('2099-01-10');
+    expect(screen.getByRole('button', { name: 'Enviar solicitud' })).toBeDisabled();
+    // El estado también quedó sin hora (no solo el <select>): consultar pide elegirla y no llama a la base.
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Consultar disponibilidad' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Elige la fecha y hora de inicio y de fin.');
+    expect(carrito.fijarVentana).not.toHaveBeenCalled();
   });
 
   it('exige fin posterior al inicio sin llamar a la base ni borrar lo elegido', async () => {
@@ -218,8 +232,8 @@ describe('CA-3.3 · una sola ventana, hora de Ecuador y 24 h', () => {
     const usuario = userEvent.setup();
     abrir();
     await screen.findByLabelText('Retiro: fecha');
-    await elegirVentana(usuario, { fi: '2099-01-10', hi: '10:00', ff: '2099-01-11', hf: '09:30' });
-    expect(carrito.fijarVentana).toHaveBeenCalledWith('2099-01-10T10:00:00-05:00', '2099-01-11T09:30:00-05:00');
+    await elegirVentana(usuario, { fi: '2099-01-10', hi: '10:00', ff: '2099-01-11', hf: '10:30' });
+    expect(carrito.fijarVentana).toHaveBeenCalledWith('2099-01-10T10:00:00-05:00', '2099-01-11T10:30:00-05:00');
     expect(await screen.findByRole('alert')).toHaveTextContent('Los retiros son de 08:30 a 17:00 (hora de Ecuador).');
     expect(screen.getByLabelText('Devolución: fecha')).toHaveValue('2099-01-11');
   });

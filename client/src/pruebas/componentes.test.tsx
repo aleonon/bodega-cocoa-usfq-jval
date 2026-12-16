@@ -88,8 +88,8 @@ describe('SelectorVentana: titulo y ayuda opcionales', () => {
     const onEnviar = vi.fn((e: { preventDefault: () => void }) => e.preventDefault());
     render(<SelectorVentana {...base} onCambiar={() => {}} onEnviar={onEnviar} />);
     expect(screen.getByRole('group', { name: 'Fechas de retiro y devolución' })).toBeInTheDocument();
-    expect(screen.getByText('Una sola ventana para todo el carrito. Hora de Ecuador, formato 24 h, en intervalos de 30 minutos. '
-      + 'Los retiros empiezan entre 08:30 y 17:00.')).toBeInTheDocument();
+    expect(screen.getByText('Una sola ventana para todo el carrito. Hora de Ecuador, formato 24 h. '
+      + 'Retiros y devoluciones de 10:00 a 13:00 y de 14:30 a 17:00, cada 30 minutos.')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: 'Consultar disponibilidad' }));
     expect(onEnviar).toHaveBeenCalledTimes(1);
   });

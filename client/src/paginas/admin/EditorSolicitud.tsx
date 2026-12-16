@@ -9,7 +9,8 @@ import { Boton } from '../../componentes/Boton/Boton';
 import formulario from '../../componentes/carrito/Carrito.module.css';
 import { Esqueleto } from '../../componentes/Esqueleto/Esqueleto';
 import { MensajeError } from '../../componentes/MensajeError/MensajeError';
-import { horasDelDia, isoEcuador, partesEcuador } from '../../utils/fechas';
+import { isoEcuador, partesEcuador } from '../../utils/fechas';
+import { HORARIO_EN_TEXTO, HORAS_PERMITIDAS } from '../../utils/horario';
 import { normalizar } from '../../utils/texto';
 
 const MENSAJE_GENERICO = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
@@ -176,19 +177,18 @@ export function EditorSolicitud({ solicitud: s, ocupada, bloqueada, onGuardar, o
     );
   }
 
-  const { horario, productos } = carga;
+  const { productos } = carga;
   const hoy = partesEcuador(Date.now()).fecha;
-  // Si la hora guardada no está en la lista (otro horario), se muestra igual para no perderla.
-  const horas = (lista: string[], actual: string) => (actual && !lista.includes(actual) ? [actual, ...lista] : lista);
-  const horasRetiro = horas(horasDelDia(horario.intervalo, horario.retiroDesde, horario.retiroHasta), ventana.horaInicio);
-  const horasDevolucion = horas(horasDelDia(horario.intervalo, horario.devolucionDesde, horario.devolucionHasta), ventana.horaFin);
+  // Si la hora guardada no está en HORAS_PERMITIDAS (horario anterior), se muestra solo
+  // como opción actual para no perderla; las demás opciones son las del horario vigente.
+  const horas = (actual: string): readonly string[] => (actual && !HORAS_PERMITIDAS.includes(actual) ? [actual, ...HORAS_PERMITIDAS] : HORAS_PERMITIDAS);
+  const horasRetiro = horas(ventana.horaInicio);
+  const horasDevolucion = horas(ventana.horaFin);
   const enLista = new Set(lineas.map((l) => l.productoId));
   const termino = normalizar(busqueda);
   const resultados = termino
     ? productos.filter((p) => !enLista.has(p.id) && normalizar(p.nombre).includes(termino)).slice(0, MAX_RESULTADOS)
     : [];
-  const ayudaRetiro = horario.retiroDesde && horario.retiroHasta
-    ? ` Los retiros empiezan entre ${horario.retiroDesde} y ${horario.retiroHasta}.` : '';
 
   const campoFecha = (campo: 'fechaInicio' | 'fechaFin', etiqueta: string, minimo: string) => (
     <div className={formulario.campo}>
@@ -198,7 +198,7 @@ export function EditorSolicitud({ solicitud: s, ocupada, bloqueada, onGuardar, o
         aria-invalid={errorVentana ? true : undefined} aria-describedby={describeVentana} />
     </div>
   );
-  const campoHora = (campo: 'horaInicio' | 'horaFin', etiqueta: string, lista: string[]) => (
+  const campoHora = (campo: 'horaInicio' | 'horaFin', etiqueta: string, lista: readonly string[]) => (
     <div className={formulario.campo}>
       <label className={formulario.etiqueta} htmlFor={`${id}-${campo}`}>{etiqueta}</label>
       <select id={`${id}-${campo}`} className={formulario.entrada} required value={ventana[campo]} disabled={ocupada}
@@ -219,7 +219,7 @@ export function EditorSolicitud({ solicitud: s, ocupada, bloqueada, onGuardar, o
       <fieldset className={formulario.grupo}>
         <legend className={formulario.leyenda}>Fechas de retiro y devolución</legend>
         <p id={idAyudaVentana} className={formulario.ayuda}>
-          Hora de Ecuador, formato 24 h, en intervalos de {horario.intervalo} minutos.{ayudaRetiro}
+          Hora de Ecuador, formato 24 h. Retiros y devoluciones {HORARIO_EN_TEXTO}.
         </p>
         <div className={formulario.rejilla}>
           {campoFecha('fechaInicio', 'Retiro: fecha', hoy)}

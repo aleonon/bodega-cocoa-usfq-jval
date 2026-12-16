@@ -80,13 +80,20 @@ describe('cuentas de la disponibilidad', () => {
     const roto: Kit = { ...KITS[0]!, componentes: [{ productoId: 1, nombre: 'FX3', cantidad: 0, slug: null }] };
     expect(kitsDisponibles(roto, LIBRES)).toBeNull();
   });
-  it('rango fuera del horario de retiro o fuera de los pasos de 30 min', () => {
+  it('rango fuera del horario de atención o fuera de los pasos de 30 min', () => {
     const ahora = Date.parse('2030-01-01T00:00:00Z');
-    const horario = { intervalo: 30, retiroDesde: '08:30', retiroHasta: '17:00', devolucionDesde: null, devolucionHasta: null };
-    expect(errorDeRango('2030-01-15T03:00:00-05:00', HASTA, ahora, horario)).toMatch(/hora de retiro entre 08:30 y 17:00/);
-    expect(errorDeRango('2030-01-15T10:15:00-05:00', HASTA, ahora, horario)).toMatch(/intervalos de 30 minutos/);
-    expect(errorDeRango(DESDE, '2030-01-15T12:10:00-05:00', ahora, horario)).toMatch(/hora de devolución/);
-    expect(errorDeRango(DESDE, HASTA, ahora, horario)).toBeNull();
+    const RETIRO = 'Elige una hora de retiro de 10:00 a 13:00 y de 14:30 a 17:00, cada 30 minutos.';
+    expect(errorDeRango('2030-01-15T03:00:00-05:00', HASTA, ahora)).toBe(RETIRO);
+    expect(errorDeRango('2030-01-15T10:15:00-05:00', HASTA, ahora)).toBe(RETIRO);
+    expect(errorDeRango('2030-01-15T08:30:00-05:00', HASTA, ahora)).toBe(RETIRO); // válida con el horario anterior
+    expect(errorDeRango('2030-01-15T13:30:00-05:00', '2030-01-15T15:00:00-05:00', ahora)).toBe(RETIRO); // pausa del mediodía
+    expect(errorDeRango(DESDE, '2030-01-15T12:10:00-05:00', ahora))
+      .toBe('Elige una hora de devolución de 10:00 a 13:00 y de 14:30 a 17:00, cada 30 minutos.');
+    expect(errorDeRango(DESDE, '2030-01-15T14:00:00-05:00', ahora)).toMatch(/hora de devolución/);
+    expect(errorDeRango(DESDE, '2030-01-15T17:30:00-05:00', ahora)).toMatch(/hora de devolución/);
+    expect(errorDeRango(DESDE, HASTA, ahora)).toBeNull();
+    expect(errorDeRango('2030-01-15T13:00:00-05:00', '2030-01-15T14:30:00-05:00', ahora)).toBeNull(); // extremos incluidos
+    expect(errorDeRango('2030-01-15T10:00:00-05:00', '2030-01-15T17:00:00-05:00', ahora)).toBeNull();
   });
   it('rango inválido: fin antes del inicio o inicio en el pasado', () => {
     const ahora = Date.parse('2030-01-01T00:00:00Z');
@@ -182,10 +189,15 @@ describe('arreglos de la revisión', () => {
   it('un enlace con una hora fuera del horario muestra el error y no consulta', async () => {
     abrir(`/catalogo?desde=${encodeURIComponent('2030-01-15T03:15:00-05:00')}&hasta=${encodeURIComponent(HASTA)}`);
     const r = within(await screen.findByRole('region', { name: 'Disponibilidad por fechas' }));
-    expect(await r.findByRole('alert')).toHaveTextContent('Elige una hora de retiro entre 08:30 y 17:00');
+    expect(await r.findByRole('alert')).toHaveTextContent('Elige una hora de retiro de 10:00 a 13:00 y de 14:30 a 17:00');
+    expect(r.getByLabelText('Retiro: hora')).toHaveValue(''); // la hora del enlace no se ofrece: queda «sin elegir»
+    expect(r.getByLabelText('Devolución: hora')).toHaveValue('12:00');
     await screen.findByText('3 equipos');
     expect(api.consultarDisponibilidad).not.toHaveBeenCalled();
     expect(r.getByLabelText('Retiro: fecha')).not.toHaveFocus(); // el error de la URL no roba el foco
+    // El estado también quedó sin hora (no solo el <select>): consultar pide elegirla.
+    await userEvent.setup().click(r.getByRole('button', { name: 'Consultar disponibilidad' }));
+    expect(await r.findByText('Elige la fecha y hora de inicio y de fin.')).toBeInTheDocument();
   });
 
   it('sin sesión el aviso aparece aunque todavía no haya rango', async () => {
@@ -232,8 +244,8 @@ describe('arreglos de la revisión', () => {
     await screen.findByRole('region', { name: 'Disponibilidad por fechas' });
     const r = () => within(screen.getByRole('region', { name: 'Disponibilidad por fechas' }));
     expect(await r().findByLabelText('Devolución: hora')).toHaveValue('12:00');
-    await act(async () => { await router.navigate(`/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent('2030-01-15T14:00:00-05:00')}`); });
-    expect(await r().findByLabelText('Devolución: hora')).toHaveValue('14:00');
+    await act(async () => { await router.navigate(`/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent('2030-01-15T14:30:00-05:00')}`); });
+    expect(await r().findByLabelText('Devolución: hora')).toHaveValue('14:30');
   });
 
   it('reintentar los kits no repite la consulta de disponibilidad del mismo rango', async () => {
@@ -287,7 +299,7 @@ describe('estados', () => {
       .mockResolvedValueOnce(new Map([[1, 1], [2, 1], [3, 1]]));
     const router = abrir(conRango());
     await waitFor(() => expect(api.consultarDisponibilidad).toHaveBeenCalledTimes(1));
-    const nuevoHasta = '2030-01-15T14:00:00-05:00';
+    const nuevoHasta = '2030-01-15T14:30:00-05:00';
     await act(async () => { await router.navigate(`/catalogo?desde=${encodeURIComponent(DESDE)}&hasta=${encodeURIComponent(nuevoHasta)}`); });
     expect(await enTarjeta('Sony FX3').findByText('Disponible (1)')).toBeInTheDocument();
     await act(async () => viejo(new Map([[1, 9], [2, 9], [3, 9]])));
