@@ -1,6 +1,6 @@
 # Pendientes — lo que no entró y lo que quedó diferido
 
-> Actualizado el 13 de diciembre de 2026, después de la [auditoría final](AUDITORIA-avance-3.md). Cada línea dice **qué** falta y **por qué** importa.
+> Actualizado el 13 de diciembre de 2026, después de la [auditoría final](AUDITORIA-avance-3.md). El 16 de diciembre se agregaron las correcciones CR-A a CR-D (detalle en [deuda-tecnica.md](deuda-tecnica.md)). Cada línea dice **qué** falta y **por qué** importa.
 > **Prioridad:** *alta* = puede fallar en la demostración, dejar a alguien sin equipo o romper una regla de seguridad; *media* = mal resultado posible en uso real; *baja* = pulido o decisión del cliente sin urgencia.
 > Las marcas «(sin reproducir hoy)» son hallazgos de revisiones anteriores que no volví a comprobar el 13 de diciembre: siguen anotados para no perderlos.
 
@@ -59,6 +59,17 @@
 | B16 | **Diferido: `admin_cumplir_sancion` no impide marcar como cumplida una sanción de la propia cuenta** (07b) | Nadie puede crearse una sanción propia (`admin_registrar_sancion` lo rechaza), pero si un administrador sanciona a **otro administrador**, este puede marcarla cumplida él mismo. Con un solo administrador (5b) no ocurre; queda en `audit_log` (`resolve_sanction`) quién la cerró |
 | B17 | **Diferido: 5 kits del catálogo completo tienen el contenido incompleto** (el LEEME del profesor; el detalle está solo en la descripción) | 4 no tienen ningún componente: la tarjeta dice «0 componentes» y «Agregar» responde «No encontramos ese kit.» (04). El quinto tiene componentes parciales: se muestra y se puede pedir con menos equipos de los reales, y su disponibilidad sale más alta. Opciones: archivarlos desde el panel o completarlos en «Kits». Decisión pendiente |
 | B18 | **Diferido: el catálogo muestra los 508 equipos sin paginar** | Medido el 15 dic 2026 con una prueba temporal de Vitest (no versionada): `Catalogo` con la API simulada con 508 equipos y 81 kits, `performance.now()` hasta «508 equipos» y tras escribir una letra. En jsdom, sin layout ni pintura: 491 ms el primer dibujo y 192 ms por tecla. Las fotos ya cargan diferidas. Medir en un celular real antes de proponer paginación |
+
+## Correcciones del 16 dic 2026
+
+> Llegaron el día de la presentación, después de cerrar la entrega. Estado: **pendiente** las cuatro. Origen, esfuerzo y propuesta técnica en [deuda-tecnica.md](deuda-tecnica.md).
+
+| # | Pendiente | Por qué no entró | Esfuerzo |
+|---|---|---|---|
+| CR-A | **Entrar / registrarse:** bloque centrado y con más separación del margen superior | Llegó el día de la presentación. Solo CSS y bajo riesgo | ≈ 1 h |
+| CR-B | **Placeholder visual** en lugar del texto «Fotografía pendiente» | Llegó el día de la presentación. Casi solo CSS y bajo riesgo, pero contradice AGENTS.md, CA-2.1 y CA-6.1: hay que ajustarlos junto con el cambio | ≈ 2 h |
+| CR-C | **Etiquetas en las tarjetas:** «Disponible»/«No disponible» para la persona; estados extendidos (disponible, reservada, en mantenimiento, dañado…) para el administrador, con opción de cambiarlos | Requiere SQL con RLS y RPC; toca el cálculo de disponibilidad y hoy `assets.status` es legible con la clave pública | ≈ 1–2 días |
+| CR-D | **Panel del administrador:** editar equipos, subir más fotos, cambiar descripciones y agregar productos, conectado a la base | Requiere SQL con RLS, RPC y Storage. La subida de fotos está en el no-alcance de las specs 01 y 02: necesita spec nueva | ≈ 3–5 días |
 
 ## Cerrado
 
