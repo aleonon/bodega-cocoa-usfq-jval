@@ -148,8 +148,8 @@
 }
 
 /* ---------- Banda roja (2B) ----------
-   Rojo sólido a ancho completo. banda.jpg entera (sin recortar) a la derecha, a la altura
-   de la banda, en multiply (los blancos dan el rojo exacto, los negros se mantienen).
+   Rojo sólido a ancho completo. banda.jpg entera (sin recortar) a la derecha, en
+   multiply (los blancos dan el rojo exacto, los negros se mantienen).
    La frase va a la izquierda sobre rojo sólido, sin tapar a las personas. */
 .banda {
   position: relative;
@@ -178,10 +178,6 @@
   aspect-ratio: var(--band-photo-ratio);
   background: url('../assets/fondos/banda.jpg') center / 100% 100% no-repeat;
   mix-blend-mode: multiply;
-  filter: var(--band-photo-filter);
-  /* El viñeteado del borde izquierdo se funde con el rojo (máx. 8 % del ancho). */
-  -webkit-mask-image: linear-gradient(to right, transparent, var(--color-black) var(--band-photo-fade));
-  mask-image: linear-gradient(to right, transparent, var(--color-black) var(--band-photo-fade));
 }
 /* Escritorio (64em): banda de --band-height con la foto entera anclada a la derecha. */
 @media (min-width: 64em) {
@@ -193,7 +189,8 @@
     inset-inline-end: 0;
     inline-size: var(--band-photo-width);
     aspect-ratio: auto;
+    /* Entera (contain): sus blancos se vuelven rojos, así que no se ve el borde. */
     background-position: right center;
-    background-size: auto 100%;
+    background-size: contain;
   }
 }
