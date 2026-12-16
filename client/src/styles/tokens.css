@@ -29,9 +29,10 @@
   --color-neutral: #4C4C4C;
   --color-neutral-bg: #EFEFEF;
 
-  /* Tipografía. University Roman solo si está licenciada. */
+  /* Tipografía. University Roman no tiene licencia web: la sustituye Instrument
+     Serif Italic (OFL), como máximo en una palabra por titular. */
   --font-display: "Archivo Black", Impact, sans-serif;
-  --font-editorial: "University Roman", "Cormorant Garamond", Georgia, serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
   --font-body: "Inter", Arial, sans-serif;
 
   /* Espaciado */
@@ -46,7 +47,7 @@
   --space-9: 88px;
 
   /* Forma y elevación */
-  --radius-control: 10px;
+  --radius-control: 4px;
   --radius-card: 16px;
   --radius-panel: 24px;
   --radius-product: 26px;
@@ -57,7 +58,7 @@
   /* Liquid Glass selectivo */
   --glass-surface: rgba(255, 255, 255, .68);
   --glass-border: rgba(255, 255, 255, .92);
-  --glass-blur: 18px;
+  --glass-blur: 12px;
   --glass-shadow: 0 10px 34px rgba(0, 0, 0, .08);
 
   /* Interacción */
@@ -129,4 +130,52 @@
   /* La navegación pasa a horizontal en 64em (1024 px): a 768 px no caben la marca
      y los 5 enlaces en una sola línea. */
   --breakpoint-nav: 64em;
+}
+
+/* ---------------------------------------------------------------------
+   Dirección de arte v2 (15 dic 2026): estudio editorial, no plantilla.
+   Botones rectangulares negros, etiquetas en mayúsculas con tracking,
+   divisores finos en lugar de cajas. Ver DESIGN.md §3, §4 y §6.
+   --------------------------------------------------------------------- */
+:root {
+  /* Neutros derivados (fondos secundarios y texto de etiquetas) */
+  --color-mist: #FAFAF8;
+  --color-graphite: #4A4843;
+  /* Rojo de marca más profundo: solo para el hover del botón acento */
+  --color-red-deep: #B5161B;
+
+  /* Botones y etiquetas: radio pequeño, no cápsulas */
+  --radius-button: 4px;
+  --radius-tag: 2px;
+
+  /* Titulares: interlineado y tracking intencionales */
+  --leading-tight: .9;
+  --tracking-display: -.02em;
+  --tracking-title: -.01em;
+  --tracking-label: .08em;
+  --tracking-button: .01em;
+  /* Palabra de gran escala de la portada (FRAME) */
+  --text-hero: clamp(56px, 12vw + 8px, 184px);
+  /* Palabra en serif dentro de un titular, relativa al titular */
+  --editorial-scale: .46em;
+
+  /* Detalles de línea */
+  --rule-width: 1px;
+  --rule-strong: 2px;
+  --accent-bar: 24px;
+  --underline-offset: .2em;
+
+  /* Fotos de producto. Cambiar a multiply SOLO cuando se confirme que todas
+     las fotos tienen fondo blanco o claro (si no, quedan oscurecidas). */
+  --photo-blend: normal;
+  --photo-hover-scale: 1.02;
+
+  /* Movimiento sutil: opacidad y desplazamientos pequeños */
+  --ease-out: cubic-bezier(.2, .7, .2, 1);
+  --motion-enter: 360ms;
+  --shift-enter: 8px;
+  --press-shift: 1px;
+
+  /* Vidrio de la barra: saturación del desenfoque */
+  --glass-saturate: 140%;
 }

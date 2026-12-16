@@ -4,8 +4,10 @@
   font-weight: var(--weight-regular);
   font-size: var(--text-title);
   line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
 }
-.proximamente { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+.proximamente { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-graphite); }
 .descripcion { color: var(--color-muted); }
 .acciones { margin-top: var(--space-5); }
 .pantallaError {

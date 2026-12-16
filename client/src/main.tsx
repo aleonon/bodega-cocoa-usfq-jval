@@ -2,16 +2,15 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 
-// Fuentes autoalojadas (font-display: swap: no bloquean el render).
-import '@fontsource/archivo-black/400.css';
-import '@fontsource/inter/400.css';
-import '@fontsource/inter/500.css';
-import '@fontsource/inter/600.css';
-import '@fontsource/inter/700.css';
-import '@fontsource/inter/800.css';
-// Alternativa de University Roman hasta tener su licencia web (DESIGN.md §3).
-import '@fontsource/cormorant-garamond/400.css';
-import '@fontsource/cormorant-garamond/500.css';
+// Fuentes autoalojadas, solo el subconjunto latino (incluye ñ y tildes) y los
+// pesos en uso. font-display: swap: no bloquean el render.
+import '@fontsource/archivo-black/latin-400.css';
+import '@fontsource/inter/latin-400.css';
+import '@fontsource/inter/latin-500.css';
+import '@fontsource/inter/latin-600.css';
+import '@fontsource/inter/latin-700.css';
+// Acento editorial: sustituye a University Roman, sin licencia web (DESIGN.md §3).
+import '@fontsource/instrument-serif/latin-400-italic.css';
 
 // Tokens: se importan UNA sola vez, aquí.
 import './styles/tokens.css';

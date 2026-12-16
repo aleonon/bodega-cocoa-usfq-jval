@@ -74,13 +74,13 @@ Los estados funcionales deben contrastarse contra su fondo **en el navegador** a
 
 ## 3. Tipografía
 
-La selección viene del moodboard: **Archivo Black** para titulares, **University Roman** para acentos editoriales e **Inter** para lectura e interacción. La v2 del brand board representa el efecto de University Roman mediante **Cormorant Garamond**, fuente de sustitución. University Roman no se debe presentar como implementada hasta contar con el archivo web y la licencia correspondiente.
+La selección viene del moodboard: **Archivo Black** para titulares, **University Roman** para acentos editoriales e **Inter** para lectura e interacción. University Roman no tiene licencia web en el proyecto: desde la dirección de arte v2 (15 dic 2026) la sustituye **Instrument Serif Italic 400** (OFL), que reemplaza a Cormorant Garamond. Se usa **como máximo en una palabra por titular**; nunca en frases enteras, bajadas, párrafos, botones ni formularios.
 
 | Token | Familia / peso | Uso |
 | --- | --- | --- |
 | `--font-display` | Archivo Black 400 | Titulares y composiciones de alto impacto |
-| `--font-editorial` | University Roman, alternativa Cormorant Garamond 400/500, Georgia | Frases editoriales y acentos narrativos |
-| `--font-body` | Inter 400/500/600/700/800 | Navegación, datos, fichas, formularios y tablas |
+| `--font-editorial` | Instrument Serif Italic 400, Georgia | Una sola palabra de acento dentro de un titular |
+| `--font-body` | Inter 400/500/600/700 | Navegación, datos, fichas, formularios, tablas y etiquetas en mayúsculas con tracking |
 
 ### Escala orientativa
 
@@ -89,7 +89,7 @@ La selección viene del moodboard: **Archivo Black** para titulares, **Universit
 | Hero / display | 80–112 px | 48–60 px | Archivo Black; interlineado 0.95 |
 | Título principal | 48–62 px | 32–40 px | Archivo Black; interlineado 1.0 |
 | Título de sección | 34–48 px | 26–32 px | Archivo Black o serif editorial según contexto |
-| Acento editorial | 40–74 px | 28–44 px | University Roman / alternativa |
+| Acento editorial | ≈ 0.46 em del titular | ≈ 0.46 em del titular | Instrument Serif Italic, una palabra |
 | Subtítulo funcional | 20–24 px | 18–20 px | Inter 600/700 |
 | Texto general | 16 px | 16 px | Inter 400, interlineado 1.5–1.6 |
 | Botones | 14–16 px | 14–16 px | Inter 600/700 |
@@ -97,7 +97,7 @@ La selección viene del moodboard: **Archivo Black** para titulares, **Universit
 
 **Excepción del documento de presentación:** la v2 del brand board usa algunas etiquetas de 11–13 px como recurso de maqueta. **No copiar esos tamaños a pantallas operativas**: fijar mínimo de 14 px para textos informativos, estados, fechas y ayudas. En una próxima iteración del brand board se deben armonizar esas etiquetas con la regla de producción.
 
-No condensar ni estirar horizontalmente Archivo Black para imitar una tipografía condensada. Mantener saltos de línea deliberados, márgenes amplios y texto de lectura izquierda alineado. Evitar más de dos estilos tipográficos protagonistas en el mismo bloque.
+Titulares display en **mayúsculas**, con tracking negativo ligero. Fuentes autoalojadas, solo subconjunto latino (incluye ñ y tildes). No condensar ni estirar horizontalmente Archivo Black para imitar una tipografía condensada. Mantener saltos de línea deliberados, márgenes amplios y texto de lectura izquierda alineado. Evitar más de dos estilos tipográficos protagonistas en el mismo bloque.
 
 ## 4. Espaciado, forma y retícula
 
@@ -115,15 +115,18 @@ No condensar ni estirar horizontalmente Archivo Black para imitar una tipografí
 
 | Token | Valor | Uso |
 | --- | --- | --- |
-| `--radius-control` | 10 px | Controles convencionales si no son píldoras |
+| `--radius-control` | 4 px | Campos de formulario y controles convencionales |
+| `--radius-button` | 4 px | Botones (rectangulares, v2) |
 | `--radius-card` | 16 px | Tarjetas informativas / componentes base |
 | `--radius-panel` | 24 px | Paneles amplios y vistas editoriales |
 | `--radius-product` | 26 px | Tarjeta / fotografía protagonista del catálogo |
-| `--radius-pill` | 999 px | Navegación, chips, botones, filtros y estados |
+| `--radius-pill` | 999 px | Cápsula de navegación, contador del carrito e insignias de estado |
 | `--shadow-panel` | `0 16px 40px rgba(0,0,0,.07)` | Superficies elevadas grandes |
 | `--shadow-soft` | `0 10px 28px rgba(0,0,0,.05)` | Elevación discreta |
 
 **Retícula recomendada (propuesta del equipo):** escritorio de 12 columnas; tablet de 8; móvil de 4. Contenedor máximo cercano a 1320 px, con márgenes fluidos y amplios. La portada puede usar asimetría editorial, pero la tabla, el carrito, el calendario y el checkout deben usar retículas predecibles.
+
+**Dirección de arte v2:** botones y campos rectangulares; las cápsulas quedan para la navegación y los estados. Divisores finos y espacio negativo en lugar de cajas.
 
 **Regla:** no envolver todo en tarjetas, no abusar de sombras, no ocupar espacios en blanco por decoración. Preferir superficies planas con separadores nítidos cuando sea suficiente.
 
@@ -156,9 +159,9 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   --color-neutral: #4C4C4C;
   --color-neutral-bg: #EFEFEF;
 
-  /* Tipografía. University Roman solo si está licenciada. */
+  /* Tipografía. University Roman sin licencia web: la sustituye Instrument Serif. */
   --font-display: "Archivo Black", Impact, sans-serif;
-  --font-editorial: "University Roman", "Cormorant Garamond", Georgia, serif;
+  --font-editorial: "Instrument Serif", Georgia, serif;
   --font-body: "Inter", Arial, sans-serif;
 
   /* Espaciado */
@@ -173,7 +176,7 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   --space-9: 88px;
 
   /* Forma y elevación */
-  --radius-control: 10px;
+  --radius-control: 4px;
   --radius-card: 16px;
   --radius-panel: 24px;
   --radius-product: 26px;
@@ -184,7 +187,7 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   /* Liquid Glass selectivo */
   --glass-surface: rgba(255, 255, 255, .68);
   --glass-border: rgba(255, 255, 255, .92);
-  --glass-blur: 18px;
+  --glass-blur: 12px;
   --glass-shadow: 0 10px 34px rgba(0, 0, 0, .08);
 
   /* Interacción */
@@ -203,8 +206,8 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   border: 1px solid var(--glass-border);
   border-radius: var(--radius-pill);
   box-shadow: var(--glass-shadow);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(130%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(130%);
+  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur)) saturate(140%);
 }
 
 @supports not ((backdrop-filter: blur(1px)) or
@@ -240,11 +243,13 @@ No usar glass encima de fondos que cambien la legibilidad del texto ni en tablas
 | --- | --- | --- |
 | **Navbar** | Horizontal, limpia; versión flotante glass en páginas públicas/interiores cuando no obstaculice | Logo, catálogo, espacios, mis reservas, perfil; enlaces claros; en móvil priorizar acciones principales |
 | **Navegación móvil** | Cápsula flotante o barra inferior compacta | Etiquetas comprensibles e iconos; estado activo; no superponer al botón de checkout ni contenido importante |
-| **Botón primario** | Coal `#1E1E1E` con texto blanco, radio píldora, alto ≥44 px | Una acción principal; nombre accionable («Enviar solicitud»), nunca «Reserva confirmada» antes de aprobación |
-| **Botón secundario** | Blanco, borde carbón, texto carbón | Acciones auxiliares o retorno |
-| **Botón acento** | Rojo `#D81C22`, texto blanco | Uso selectivo en CTA editorial; no competir con un primario cercano |
+| **Botón primario** | Negro `#000000` con texto blanco, rectangular (radio 4 px), alto ≥44 px | Una acción principal; nombre accionable («Enviar solicitud»), nunca «Reserva confirmada» antes de aprobación |
+| **Botón secundario** | Blanco, borde negro, texto negro, rectangular | Acciones auxiliares o retorno |
+| **Botón acento** | Rojo `#D81C22`, texto blanco | **Solo** la acción principal de la portada (y el contador del carrito, que no es botón) |
+| **Botón terciario** | Texto negro subrayado, sin caja | Acciones menores: quitar, reenviar, cambiar |
+| **Acción destructiva** | Sin relleno rojo: borde oscuro, icono y texto explícito | Rechazar, Bloquear: el rojo de marca no debe confundirse con error |
 | **Campo / formulario** | Inter 16 px, etiqueta persistente, borde visible | Ayuda breve, errores debajo del campo, validación sin borrar los datos ingresados |
-| **Buscador** | Píldora con icono y placeholder específico | Buscar por nombre / categoría / tipo; permitir vaciar y recuperar resultados |
+| **Buscador** | Campo rectangular con etiqueta y placeholder específico | Buscar por nombre / categoría / tipo; permitir vaciar y recuperar resultados |
 | **Filtros y calendario** | Chips de estado y celdas de fechas legibles | Mostrar seleccionado, no disponible y habilitado con texto y diferencia visual; horario 24 h y bloques previstos de 30 min |
 | **Tarjeta de equipo** | Superficie clara; imagen amplia, radio de producto, Inter | Foto verificable, nombre, tipo, datos pertinentes, disponibilidad para fechas elegidas y acción «Ver equipo» |
 | **Tarjeta de espacio** | Fotografía que muestre el espacio real | Nombre, capacidad/detalles configurados, fechas disponibles y si se reserva completo o por estación |

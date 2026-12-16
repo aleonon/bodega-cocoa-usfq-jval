@@ -5,10 +5,12 @@
   font-weight: var(--weight-regular);
   font-size: var(--text-title);
   line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
   color: var(--color-black);
 }
 .subtitulo { font-family: var(--font-body); font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-black); }
-.bajada { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+.bajada { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-graphite); max-width: var(--reading-max); }
 
 .panel { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-5); }
 
@@ -34,13 +36,15 @@
   flex: 1 1 auto;
   min-width: 0;
   min-height: var(--control-min-height);
-  padding: var(--space-2) var(--space-5);
-  border: var(--border-width-strong) solid var(--color-coal);
-  border-radius: var(--radius-pill);
+  padding: var(--space-2) var(--space-4);
+  border: var(--border-width) solid var(--color-black);
+  border-radius: var(--radius-control);
   font: inherit;
   color: var(--color-coal);
   background: var(--color-white);
+  transition: box-shadow var(--motion-fast) var(--ease-out);
 }
+.entrada:hover { box-shadow: inset 0 0 0 var(--border-width) var(--color-black); }
 .entrada::placeholder { color: var(--color-muted); }
 .resultado { color: var(--color-muted); font-size: var(--text-sm); }
 

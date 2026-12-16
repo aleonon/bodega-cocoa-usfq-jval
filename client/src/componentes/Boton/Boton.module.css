@@ -1,3 +1,6 @@
+/* Botones (DESIGN.md §6, v2): rectangulares con radio pequeño, Inter, alto ≥ 44 px.
+   Principal negro; secundario con borde negro; acento rojo SOLO para la acción
+   principal de la portada. Lo destructivo no lleva relleno rojo. */
 .boton {
   display: inline-flex;
   align-items: center;
@@ -7,23 +10,31 @@
   min-width: var(--control-min-height);
   padding: var(--space-2) var(--space-5);
   border: var(--border-width-strong) solid transparent;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-button);
   font-family: var(--font-body);
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-button);
   line-height: var(--leading-title);
   text-decoration: none;
   cursor: pointer;
-  transition: background-color var(--motion-fast), color var(--motion-fast);
+  transition:
+    background-color var(--motion-fast) var(--ease-out),
+    color var(--motion-fast) var(--ease-out),
+    border-color var(--motion-fast) var(--ease-out),
+    transform var(--motion-fast) var(--ease-out);
 }
+.boton:active:not(:disabled) { transform: translateY(var(--press-shift)); }
 
-.principal { background: var(--color-coal); color: var(--color-white); }
-.principal:hover:not(:disabled) { background: var(--color-black); }
+.principal { background: var(--color-black); color: var(--color-white); border-color: var(--color-black); }
+.principal:hover:not(:disabled) { background: var(--color-coal); border-color: var(--color-coal); }
 
-.secundario { background: var(--color-white); color: var(--color-coal); border-color: var(--color-coal); }
-.secundario:hover:not(:disabled) { background: var(--color-paper); }
+.secundario { background: var(--color-white); color: var(--color-black); border-color: var(--color-black); }
+.secundario:hover:not(:disabled) { background: var(--color-soft); }
 
-.acento { background: var(--color-red); color: var(--color-white); }
+/* Texto blanco sobre rojo: 5.1:1; al pasar el puntero, rojo profundo (6.8:1). */
+.acento { background: var(--color-red); color: var(--color-white); border-color: var(--color-red); }
+.acento:hover:not(:disabled) { background: var(--color-red-deep); border-color: var(--color-red-deep); }
 
 /* Deshabilitado: texto legible (neutro sobre neutro), no solo opacidad */
 .boton:disabled {
@@ -35,9 +46,9 @@
 
 /* Cargando: mantiene el color de su variante */
 .boton[aria-busy='true'] { cursor: progress; }
-.principal[aria-busy='true'] { background: var(--color-coal); color: var(--color-white); }
-.secundario[aria-busy='true'] { background: var(--color-white); color: var(--color-coal); border-color: var(--color-coal); }
-.acento[aria-busy='true'] { background: var(--color-red); color: var(--color-white); }
+.principal[aria-busy='true'] { background: var(--color-black); color: var(--color-white); border-color: var(--color-black); }
+.secundario[aria-busy='true'] { background: var(--color-white); color: var(--color-black); border-color: var(--color-black); }
+.acento[aria-busy='true'] { background: var(--color-red); color: var(--color-white); border-color: var(--color-red); }
 
 .indicador {
   width: var(--icon-size);

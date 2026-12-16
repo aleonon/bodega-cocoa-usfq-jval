@@ -4,6 +4,8 @@
   font-weight: var(--weight-regular);
   font-size: var(--text-title);
   line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
   color: var(--color-black);
 }
 .pestanas {

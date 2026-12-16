@@ -7,7 +7,7 @@
   line-height: var(--leading-display);
   color: var(--color-black);
 }
-.lema { font-family: var(--font-editorial); font-size: var(--text-xl); color: var(--color-coal); }
+.lema { font-family: var(--font-body); font-size: var(--text-sm); font-weight: var(--weight-bold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-black); }
 .texto { font-size: var(--text-lg); line-height: var(--leading-body); }
 .acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
