@@ -67,6 +67,9 @@ describe('api/cuentasAdmin', () => {
   });
 
   it('los mensajes propios en español de la base se muestran tal cual; los técnicos no', async () => {
+    respuesta = { error: { code: '42501', message: 'No puedes calificar ni sancionar tu propia cuenta.' } };
+    await expect(api.calificarCuenta('u1', 3, '', [])).rejects.toThrow('No puedes calificar ni sancionar tu propia cuenta.');
+    await expect(api.registrarSancion('u1', 'multa', 'Lente rayado', null)).rejects.toThrow('No puedes calificar ni sancionar tu propia cuenta.');
     respuesta = { error: { code: '42501', message: 'No puedes cambiar el estado de tu propia cuenta.' } };
     await expect(api.aprobarCuenta('u1')).rejects.toThrow('No puedes cambiar el estado de tu propia cuenta.');
     respuesta = { error: { code: '22023', message: 'La cuenta está «habilitado» y no puede pasar a «habilitado».' } };

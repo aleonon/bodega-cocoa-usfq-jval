@@ -30,6 +30,7 @@ const MENSAJE_LISTA = 'No pudimos cargar las cuentas. Revisa tu conexión e int�
 const MENSAJE_ACCION = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
 // Mensajes propios de 03_cuentas.sql que sí se muestran tal cual.
 const PROPIA_CUENTA = 'No puedes cambiar el estado de tu propia cuenta.';
+export const PROPIA_CALIFICAR = 'No puedes calificar ni sancionar tu propia cuenta.'; // 07b, código 42501
 const SIN_SESION = 'Necesitas iniciar sesión.';
 const CODIGOS_PROPIOS = new Set(['22023', 'P0002']);
 
@@ -49,6 +50,7 @@ function traducir(error: ErrorBase, porDefecto: string): ErrorCuentasAdmin {
   registrar(error);
   const mensaje = error.message ?? '';
   if (mensaje.startsWith(PROPIA_CUENTA)) return new ErrorCuentasAdmin(PROPIA_CUENTA);
+  if (mensaje.startsWith(PROPIA_CALIFICAR)) return new ErrorCuentasAdmin(PROPIA_CALIFICAR);
   if (mensaje.startsWith(SIN_SESION)) return new ErrorCuentasAdmin('Tu sesión venció. Vuelve a entrar.');
   // «La cuenta está «habilitado» y no puede pasar a…»: otro administrador ya la revisó.
   if (error.code === '22023' && mensaje.startsWith('La cuenta está')) return new ErrorCuentasAdmin(MENSAJE_YA_REVISADA);
@@ -259,7 +261,7 @@ export async function calificarCuenta(id: string, estrellas: number, observacion
     { p_id: id, p_estrellas: estrellas, p_observacion: texto === '' ? null : texto, p_motivos: motivos }, MENSAJE_ACCION);
 }
 
-/** Registra una multa o sanción. El monto (USD) es opcional y no negativo. */
+/** Registra una multa o sanción. El monto (USD) es opcional: de 0 a 99999.99, con hasta 2 decimales. */
 export async function registrarSancion(id: string, tipo: TipoSancion, descripcion: string, montoUsd: number | null): Promise<void> {
   await rpcConDatos('admin_registrar_sancion',
     { p_id: id, p_tipo: tipo, p_descripcion: descripcion.trim(), p_monto: montoUsd }, MENSAJE_ACCION);

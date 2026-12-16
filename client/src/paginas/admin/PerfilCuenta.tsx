@@ -305,12 +305,22 @@ type PropsSancion = {
   alRegistrar: (tipo: TipoSancion, descripcion: string, monto: number | null) => Promise<boolean>;
 };
 
-/** «12», «12.5», «12,50» → 12.5. null si está vacío; undefined si no es un monto válido. */
-function leerMonto(texto: string): number | null | undefined {
+const MONTO_MAX = 99999.99;
+
+/**
+ * «12», «12.5», «12,50» → { valor: 12.5 }; vacío → { valor: null }. Mismas reglas que
+ * 07b (CA-8.3): no negativo, hasta 2 decimales y hasta 99999.99, sin redondear.
+ */
+function leerMonto(texto: string): { valor: number | null } | { error: string } {
   const t = texto.trim();
-  if (t === '') return null;
-  if (!/^\d{1,8}([.,]\d{1,2})?$/.test(t)) return undefined;
-  return Number(t.replace(',', '.'));
+  if (t === '') return { valor: null };
+  if (t.startsWith('-')) return { error: 'El monto no puede ser negativo.' };
+  const partes = /^(\d+)(?:[.,](\d+))?$/.exec(t);
+  if (!partes) return { error: 'Escribe un monto en dólares, por ejemplo 12.50, o déjalo vacío.' };
+  if ((partes[2] ?? '').length > 2) return { error: 'El monto puede tener como máximo 2 decimales.' };
+  const valor = Number(t.replace(',', '.'));
+  if (valor > MONTO_MAX) return { error: 'El monto no puede pasar de 99999.99 dólares.' };
+  return { valor };
 }
 
 function FormularioSancion({ inactivo, guardando, alRegistrar }: PropsSancion) {
@@ -327,16 +337,12 @@ function FormularioSancion({ inactivo, guardando, alRegistrar }: PropsSancion) {
     const nuevos: typeof errores = {};
     if (caracteresVisibles(descripcion) < TEXTO_MIN) nuevos.descripcion = `Escribe una descripción de al menos ${TEXTO_MIN} caracteres.`;
     else if (largo(descripcion) > TEXTO_MAX) nuevos.descripcion = `La descripción no puede pasar de ${TEXTO_MAX} caracteres.`;
-    const valor = leerMonto(monto);
-    if (valor === undefined) {
-      nuevos.monto = monto.trim().startsWith('-')
-        ? 'El monto no puede ser negativo.'
-        : 'Escribe un monto en dólares, por ejemplo 12.50, o déjalo vacío.';
-    }
+    const leido = leerMonto(monto);
+    if ('error' in leido) nuevos.monto = leido.error;
     setErrores(nuevos);
     if (nuevos.descripcion) { campoDescripcion.current?.focus(); return; }
     if (nuevos.monto) { campoMonto.current?.focus(); return; }
-    if (await alRegistrar(tipo, descripcion, valor ?? null)) {
+    if ('valor' in leido && await alRegistrar(tipo, descripcion, leido.valor)) {
       setDescripcion('');
       setMonto('');
     }
@@ -367,8 +373,9 @@ function FormularioSancion({ inactivo, guardando, alRegistrar }: PropsSancion) {
         <input id={`${id}-monto`} ref={campoMonto} className={formulario.entrada} type="text" inputMode="decimal"
           autoComplete="off" value={monto}
           aria-invalid={errores.monto ? true : undefined}
-          aria-describedby={errores.monto ? `${id}-monto-error` : undefined}
+          aria-describedby={`${id}-monto-ayuda${errores.monto ? ` ${id}-monto-error` : ''}`}
           onChange={(e) => { setMonto(e.target.value); if (errores.monto) setErrores({ ...errores, monto: undefined }); }} />
+        <p id={`${id}-monto-ayuda`} className={formulario.ayuda}>Hasta 99999.99, con 2 decimales como máximo.</p>
         {errores.monto && <p id={`${id}-monto-error`} className={formulario.errorCampo} role="alert">{errores.monto}</p>}
       </div>
       <p className={formulario.ayuda}>Registrar una multa o sanción no bloquea a la persona. Para eso, usa «Bloquear usuario».</p>

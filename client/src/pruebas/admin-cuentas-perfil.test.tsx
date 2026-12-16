@@ -243,6 +243,33 @@ describe('CA-8.3 · multas y sanciones', () => {
     expect(await perfil.findByText('Multa registrada.')).toBeInTheDocument();
   });
 
+  it('monto: más de 2 decimales o más de 99999.99 dan error junto al campo; 99999.99 vale', async () => {
+    const usuario = userEvent.setup();
+    const perfil = await abrirPerfil(usuario);
+    const form = within(perfil.getByRole('form', { name: 'Registrar multa o sanción' }));
+    const campo = form.getByLabelText('Monto en USD (opcional)');
+    await usuario.type(form.getByLabelText('Descripción'), 'Cámara perdida');
+    const casos: [string, string][] = [
+      ['99999999.995', 'El monto puede tener como máximo 2 decimales.'],
+      ['12,345', 'El monto puede tener como máximo 2 decimales.'],
+      ['100000', 'El monto no puede pasar de 99999.99 dólares.'],
+      ['12.5.0', 'Escribe un monto en dólares, por ejemplo 12.50, o déjalo vacío.'],
+    ];
+    for (const [texto, error] of casos) {
+      await usuario.clear(campo);
+      await usuario.type(campo, texto);
+      await usuario.click(form.getByRole('button', { name: 'Registrar' }));
+      expect(form.getByText(error)).toBeInTheDocument();
+      expect(campo).toHaveAttribute('aria-invalid', 'true');
+      expect(campo).toHaveFocus();
+    }
+    expect(cuentasAdmin.registrarSancion).not.toHaveBeenCalled();
+    await usuario.clear(campo);
+    await usuario.type(campo, '99999.99');
+    await usuario.click(form.getByRole('button', { name: 'Registrar' }));
+    expect(cuentasAdmin.registrarSancion).toHaveBeenCalledWith('h1', 'multa', 'Cámara perdida', 99999.99);
+  });
+
   it('una sanción sin monto; «Marcar cumplida» llama con su id', async () => {
     const usuario = userEvent.setup();
     const perfil = await abrirPerfil(usuario);
