@@ -6,7 +6,10 @@ export function Pie() {
     <footer className={estilos.pie}>
       <Contenedor>
         <div className={estilos.pieInterior}>
-          <p className={estilos.marcaPie}>Bodega COCOA</p>
+          <div>
+            <p className={estilos.marcaPie}>Bodega COCOA</p>
+            <p className={estilos.lema}>Menos fricción. Más creación.</p>
+          </div>
           <p className={estilos.creditos}>
             Universidad San Francisco de Quito · Desarrollo Web 3
           </p>
