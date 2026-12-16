@@ -56,7 +56,7 @@
 | B12 | **Repetición del recordatorio de 6 horas**: SUPUESTO, una sola vez | Hay que confirmarlo con el cliente (CA-12.3) |
 | B13 | **Avisos sin correo:** cuenta deshabilitada y entrega quedan `omitido` | CA-12.7 no los pide. La persona bloqueada se entera al entrar |
 | B14 | **Más de 100 avisos a la vez** pueden llegar en dos resúmenes | Es improbable con un solo administrador. Está en [notificaciones.md](notificaciones.md) |
-| B16 | **Diferido: `admin_cumplir_sancion` no impide marcar como cumplida una sanción de la propia cuenta** (07b) | No es explotable: nadie puede crearse sanciones propias, porque `admin_registrar_sancion` lo rechaza. Solo pasaría si un administrador sancionado antes de serlo marcara su propia sanción |
+| B16 | **Diferido: `admin_cumplir_sancion` no impide marcar como cumplida una sanción de la propia cuenta** (07b) | Nadie puede crearse una sanción propia (`admin_registrar_sancion` lo rechaza), pero si un administrador sanciona a **otro administrador**, este puede marcarla cumplida él mismo. Con un solo administrador (5b) no ocurre; queda en `audit_log` (`resolve_sanction`) quién la cerró |
 
 ## Cerrado
 
