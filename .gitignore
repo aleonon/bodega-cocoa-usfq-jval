@@ -19,3 +19,6 @@ supabase/sql/*.local.sql
 
 # Plantilla de variables del cliente (sin valores): sí se versiona
 !client/.env.example
+
+# Moodboard de referencia del rediseño visual: no se publica
+docs/diseno-referencias/
