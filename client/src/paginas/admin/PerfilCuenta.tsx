@@ -462,9 +462,8 @@ function BloquearUsuario({ cuenta, inactivo, cambiando, alBloquear, alDesbloquea
               )}
               {bloqueadaAhora && <p>Al desbloquearla vuelve a poder agregar al carrito y enviar solicitudes.</p>}
               {/* Errores de validación y de la base, junto al interruptor y su motivo (DESIGN.md §6). */}
-              <div aria-live="assertive">
-                {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
-              </div>
+              {/* role="alert" ya es una región aria-live asertiva (sin contenedor extra para no leerlo dos veces). */}
+              {error && <p id={`${id}-error`} className={formulario.errorCampo} role="alert">{error}</p>}
               <div className={formulario.acciones}>
                 <Boton type="submit" cargando={cambiando} textoCargando={bloqueadaAhora ? 'Desbloqueando…' : 'Bloqueando…'}
                   disabled={inactivo}>

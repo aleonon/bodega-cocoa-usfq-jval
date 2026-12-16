@@ -76,7 +76,8 @@ export function PestanaCuentas({ alCambiar }: Props) {
   const [perfilAbierto, setPerfilAbierto] = useState<string | null>(null);
   const [desbloqueando, setDesbloqueando] = useState<string | null>(null); // confirmación en la tarjeta
   const [promedios, setPromedios] = useState<Promedios>(new Map());
-  const [promedioFallido, setPromedioFallido] = useState<string | null>(null); // cuenta cuyo promedio no se actualizó
+  // Cuentas cuyo promedio no se pudo actualizar tras calificarlas (se ve el anterior con aviso).
+  const [promediosFallidos, setPromediosFallidos] = useState<ReadonlySet<string>>(new Set());
   const enCurso = useRef(false); // doble clic: corta antes de que React repinte
   const pedido = useRef(0);
   const zonaResultado = useRef<HTMLDivElement>(null);
@@ -86,7 +87,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
     setCarga({ tipo: 'cargando' });
     try {
       const [cuentas, p] = await Promise.all([listarCuentas(estado), cargarPromedios()]);
-      if (n === pedido.current) { setPromedios(p); setCarga({ tipo: 'listo', cuentas }); }
+      if (n === pedido.current) { setPromedios(p); if (p) setPromediosFallidos(new Set()); setCarga({ tipo: 'listo', cuentas }); }
     } catch (e) {
       if (n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) });
     }
@@ -97,7 +98,9 @@ export function PestanaCuentas({ alCambiar }: Props) {
     let vigente = true;
     const n = ++pedido.current;
     Promise.all([listarCuentas(filtro), cargarPromedios()]).then(
-      ([cuentas, p]) => { if (vigente && n === pedido.current) { setPromedios(p); setCarga({ tipo: 'listo', cuentas }); } },
+      ([cuentas, p]) => {
+        if (vigente && n === pedido.current) { setPromedios(p); if (p) setPromediosFallidos(new Set()); setCarga({ tipo: 'listo', cuentas }); }
+      },
       (e: unknown) => { if (vigente && n === pedido.current) setCarga({ tipo: 'error', mensaje: mensajeDe(e) }); },
     );
     return () => { vigente = false; };
@@ -112,7 +115,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
     setPerfilAbierto(null);
     setDesbloqueando(null);
     setResultado(null);
-    setPromedioFallido(null);
+    setPromediosFallidos(new Set());
     setCarga({ tipo: 'cargando' });
     setFiltro(estado);
   }
@@ -148,7 +151,9 @@ export function PestanaCuentas({ alCambiar }: Props) {
       return true;
     } catch (e) {
       if (pedido.current !== pedidoInicial) return false;
-      if (alFallar) alFallar(mensajeDe(e));
+      const yaRevisada = e instanceof ErrorCuentasAdmin && e.message === MENSAJE_YA_REVISADA;
+      // «Ya fue revisada» va arriba: la recarga quita la tarjeta y su error se perdería.
+      if (alFallar && !yaRevisada) alFallar(mensajeDe(e));
       else setResultado({ tono: 'error', texto: mensajeDe(e) });
       // Otro administrador ya la revisó: la tarjeta está desactualizada, se recarga la lista.
       if (e instanceof ErrorCuentasAdmin && e.message === MENSAJE_YA_REVISADA) void recargarSinBorrarAviso();
@@ -163,14 +168,15 @@ export function PestanaCuentas({ alCambiar }: Props) {
   async function actuarEnLinea(id: string, accion: () => Promise<void>, textoExito: string): Promise<string | null> {
     let error: string | null = null;
     const ok = await actuar(id, accion, textoExito, (m) => { error = m; });
-    return ok ? null : error ?? 'Hay otra acción en curso. Espera a que termine.';
+    // null también si el error ya se mostró arriba (o no hubo acción): nada que poner en línea.
+    return ok ? null : error;
   }
 
   /** Recarga los promedios tras calificar. Si falla, conserva los anteriores y lo avisa en la tarjeta. */
   function recalcularPromedios(id: string) {
     promediosCalificacion().then(
-      (p) => { setPromedios(p); setPromedioFallido(null); },
-      () => setPromedioFallido(id),
+      (p) => { setPromedios(p); setPromediosFallidos(new Set()); },
+      () => setPromediosFallidos((anteriores) => new Set(anteriores).add(id)),
     );
   }
 
@@ -244,7 +250,7 @@ export function PestanaCuentas({ alCambiar }: Props) {
                 alCancelarDesbloqueo={() => setDesbloqueando(null)}
                 alAprobar={() => actuar(c.id, () => aprobarCuenta(c.id), 'Cuenta habilitada.')}
                 alRechazar={(motivo) => actuar(c.id, () => rechazarCuenta(c.id, motivo), 'Cuenta rechazada.')}
-                promedioDesactualizado={promedioFallido === c.id}
+                promedioDesactualizado={promediosFallidos.has(c.id)}
                 alBloquear={(motivo) => actuarEnLinea(c.id, () => bloquearCuenta(c.id, motivo),
                   'Cuenta bloqueada. No podrá agregar al carrito ni enviar solicitudes. La verás en «Bloqueadas».')}
                 alDesbloquear={() => actuarEnLinea(c.id, () => desbloquearCuenta(c.id),
@@ -363,9 +369,8 @@ function TarjetaCuenta({
             </Boton>
             <Boton variante="secundario" onClick={() => { setErrorDesbloqueo(null); alCancelarDesbloqueo(); }} disabled={ocupada}>Cancelar</Boton>
           </div>
-          <div aria-live="assertive">
-            {errorDesbloqueo && <p className={formulario.errorCampo} role="alert">{errorDesbloqueo}</p>}
-          </div>
+          {/* role="alert" ya es una región aria-live asertiva: sin contenedor extra para no leerlo dos veces. */}
+          {errorDesbloqueo && <p className={formulario.errorCampo} role="alert">{errorDesbloqueo}</p>}
         </div>
       )}
 

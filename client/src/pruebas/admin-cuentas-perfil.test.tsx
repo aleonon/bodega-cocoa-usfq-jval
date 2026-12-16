@@ -342,7 +342,8 @@ describe('CA-8.4 · bloquear y chip «Bloqueadas»', () => {
   });
 
   it('si bloquear falla, el error sale junto al motivo (no arriba) y el interruptor sigue «false»', async () => {
-    vi.mocked(cuentasAdmin.bloquearCuenta).mockRejectedValueOnce(new cuentasAdmin.ErrorCuentasAdmin('Esta cuenta ya fue revisada. Actualizamos la lista.'));
+    const ERROR = 'No pudimos completar esta acción. Revisa tu conexión e inténtalo de nuevo.';
+    vi.mocked(cuentasAdmin.bloquearCuenta).mockRejectedValueOnce(new cuentasAdmin.ErrorCuentasAdmin(ERROR));
     const usuario = userEvent.setup();
     const perfil = await abrirPerfil(usuario);
     const interruptor = perfil.getByRole('switch', { name: /Bloquear usuario/ });
@@ -351,14 +352,28 @@ describe('CA-8.4 · bloquear y chip «Bloqueadas»', () => {
     await usuario.type(motivo, 'Equipo no devuelto');
     await usuario.click(perfil.getByRole('button', { name: 'Confirmar bloqueo' }));
     const confirmar = perfil.getByRole('form', { name: 'Confirmar bloqueo' });
-    expect(await within(confirmar).findByRole('alert')).toHaveTextContent('Esta cuenta ya fue revisada. Actualizamos la lista.');
+    expect(await within(confirmar).findByRole('alert')).toHaveTextContent(ERROR);
     expect(motivo).toHaveFocus();
     expect(motivo).toHaveValue('Equipo no devuelto');
     expect(interruptor).toHaveAttribute('aria-checked', 'false');
     // Arriba de la pestaña no aparece el aviso: la única alerta es la de la confirmación.
-    const alertas = screen.getAllByRole('alert').filter((a) => a.textContent?.includes('Esta cuenta ya fue revisada'));
+    const alertas = screen.getAllByRole('alert').filter((a) => a.textContent?.includes(ERROR));
     expect(alertas).toHaveLength(1);
     expect(confirmar).toContainElement(alertas[0]!);
+  });
+
+  it('si otro administrador ya la bloqueó, el aviso va arriba y sobrevive a la recarga que quita la tarjeta', async () => {
+    vi.mocked(cuentasAdmin.bloquearCuenta).mockImplementationOnce(async () => {
+      base.habilitado = base.habilitado.filter((x) => x.id !== 'h1'); // la recarga ya no la trae
+      throw new cuentasAdmin.ErrorCuentasAdmin(cuentasAdmin.MENSAJE_YA_REVISADA);
+    });
+    const usuario = userEvent.setup();
+    const perfil = await abrirPerfil(usuario);
+    await usuario.click(perfil.getByRole('switch', { name: /Bloquear usuario/ }));
+    await usuario.type(perfil.getByLabelText('Motivo del bloqueo'), 'Equipo no devuelto');
+    await usuario.click(perfil.getByRole('button', { name: 'Confirmar bloqueo' }));
+    await waitFor(() => expect(screen.queryByRole('article', { name: 'Persona h1' })).toBeNull());
+    expect(screen.getByRole('alert')).toHaveTextContent(cuentasAdmin.MENSAJE_YA_REVISADA);
   });
 
   it('si desbloquear falla en la tarjeta, el error sale junto a la confirmación', async () => {
