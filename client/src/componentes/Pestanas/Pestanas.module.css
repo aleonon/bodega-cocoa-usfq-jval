@@ -1,20 +1,26 @@
 .lista {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  border-bottom: var(--border-width) solid var(--color-line);
+  gap: var(--space-2) var(--space-5);
+  border-bottom: var(--rule-width) solid var(--color-black);
 }
 .pestana {
   min-height: var(--control-min-height);
-  padding: var(--space-2) var(--space-5);
+  min-width: var(--control-min-height);
+  padding: var(--space-2) var(--space-1);
   border: 0;
-  border-bottom: var(--border-width-strong) solid transparent;
+  border-bottom: var(--focus-ring-width) solid transparent;
+  margin-bottom: calc(var(--rule-width) * -1);
   background: transparent;
-  color: var(--color-muted);
+  color: var(--color-graphite);
   font: inherit;
-  font-weight: var(--weight-semibold);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
   cursor: pointer;
+  transition: color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
 }
-.pestana:hover { color: var(--color-coal); }
-/* Activa: color Y línea inferior (no solo color, DESIGN.md §9) */
-.pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-coal); }
+.pestana:hover { color: var(--color-black); border-bottom-color: var(--color-line-strong); }
+/* Activa: color Y línea inferior gruesa en rojo de marca (gráfico ≥ 3:1; no solo color, DESIGN.md §9) */
+.pestana[aria-selected='true'] { color: var(--color-black); border-bottom-color: var(--color-red); }

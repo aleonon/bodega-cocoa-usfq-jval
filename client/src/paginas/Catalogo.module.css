@@ -1,5 +1,12 @@
 .pagina { display: flex; flex-direction: column; gap: var(--space-7); }
-.cabecera { display: flex; flex-direction: column; gap: var(--space-5); }
+/* Cabecera de sección: titular compacto y una línea gruesa que la cierra. */
+.cabecera {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-bottom: var(--space-5);
+  border-bottom: var(--rule-strong) solid var(--color-black);
+}
 .titulo {
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
@@ -8,8 +15,17 @@
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
   color: var(--color-black);
+  overflow-wrap: anywhere;
 }
-.subtitulo { font-family: var(--font-body); font-size: var(--text-xl); font-weight: var(--weight-bold); color: var(--color-black); }
+.subtitulo {
+  font-family: var(--font-display);
+  font-weight: var(--weight-regular);
+  font-size: var(--text-section);
+  line-height: var(--leading-title);
+  letter-spacing: var(--tracking-title);
+  text-transform: uppercase;
+  color: var(--color-black);
+}
 .bajada { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-graphite); max-width: var(--reading-max); }
 
 .panel { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-5); }
@@ -26,11 +42,17 @@
   margin-inline: calc(var(--space-2) * -1);
   padding: var(--space-2);
   background: var(--color-white);
-  border-radius: var(--radius-card);
+  border-bottom: var(--rule-width) solid var(--color-line);
 }
 .barraBuscador .campo { max-width: var(--search-max); }
 
-.etiqueta { font-weight: var(--weight-semibold); }
+.etiqueta {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-bold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+  color: var(--color-black);
+}
 .campo { display: flex; gap: var(--space-2); }
 .entrada {
   flex: 1 1 auto;
@@ -46,17 +68,24 @@
 }
 .entrada:hover { box-shadow: inset 0 0 0 var(--border-width) var(--color-black); }
 .entrada::placeholder { color: var(--color-muted); }
-.resultado { color: var(--color-muted); font-size: var(--text-sm); }
+.resultado { color: var(--color-graphite); font-size: var(--text-sm); }
 
 .seccion { display: flex; flex-direction: column; gap: var(--space-5); }
 
 /* Fichas */
-.migas { font-size: var(--text-sm); }
+.migas {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  letter-spacing: var(--tracking-label);
+  text-transform: uppercase;
+}
 .migas a {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-min-height);
-  color: var(--color-coal);
+  color: var(--color-black);
+  text-decoration-thickness: var(--rule-width);
+  text-underline-offset: var(--underline-offset);
 }
 .ficha {
   display: grid;
@@ -64,14 +93,25 @@
   gap: var(--space-7);
   align-items: start;
 }
+/* Escritorio: la foto ocupa más que la información (64em = --breakpoint-nav). */
+@media (min-width: 64em) {
+  .ficha { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+}
 .galeria { display: flex; flex-direction: column; gap: var(--space-3); }
 .miniaturas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-3); }
 .info { display: flex; flex-direction: column; gap: var(--space-5); }
 .descripcion { white-space: pre-line; max-width: var(--reading-max); }
-.datos { display: grid; grid-template-columns: auto 1fr; gap: var(--space-2) var(--space-5); margin: 0; }
-.datos dt { color: var(--color-muted); font-size: var(--text-sm); }
+.datos {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: var(--space-3) var(--space-5);
+  margin: 0;
+  padding-block: var(--space-4);
+  border-block: var(--rule-width) solid var(--color-line);
+}
+.datos dt { color: var(--color-graphite); font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); text-transform: uppercase; }
 .datos dd { margin: 0; font-weight: var(--weight-semibold); }
-.componentes { margin: 0; padding: 0; list-style: none; border-top: var(--border-width) solid var(--color-line); }
+.componentes { margin: 0; padding: 0; list-style: none; border-top: var(--rule-strong) solid var(--color-black); }
 .componentes li {
   display: flex;
   justify-content: space-between;
