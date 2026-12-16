@@ -116,30 +116,36 @@ export function analizar(sql) {
   const esperado = CATALOGOS[parametro];
 
   const inserts = Object.fromEntries(TABLAS.map((t) => [t, []]));
+  const filas = Object.fromEntries(TABLAS.map((t) => [t, 0]));
+  const updatesEsperados = textosUpdate(parametro);
   const updates = [];
   const setvals = {};
   for (const s of partirSentencias(sql)) {
     const bajo = s.toLowerCase();
     // Para clasificar: espacios repetidos fuera de los datos da igual (los INSERT se copian intactos).
     const cabeza = bajo.slice(0, 400).replace(/\s+/g, ' ');
-    const ins = /^insert into public\.([a-z_]+) \(/.exec(bajo);
-    const sv = /^select setval\(pg_get_serial_sequence\('public\.([a-z_]+)', 'id'\)/.exec(bajo);
-    if (ins) {
-      if (!TABLAS.includes(ins[1])) throw new Error(`INSERT en una tabla que no es del catálogo: ${ins[1]}.`);
-      inserts[ins[1]].push(s);
-    } else if (/^update public\.(product_images|kits)\s+set (url|image_url) = rtrim\(current_setting\('[a-z_]+\.project_url'\)/.test(bajo)) {
-      if (!bajo.includes(`current_setting('${parametro}')`)) throw new Error('El UPDATE de las URL usa otro parámetro.');
-      updates.push(s);
-    } else if (sv) {
-      if (!TABLAS.includes(sv[1]) || setvals[sv[1]]) throw new Error(`setval inesperado: ${sv[1]}.`);
-      setvals[sv[1]] = s;
+    const plano = s.replace(/\s+/g, ' ');
+    if (/^insert into /.test(bajo)) {
+      // Forma EXACTA: insert into public.T (col, col…) values (literal, …), (…). Nada más.
+      const m = /^insert into public\.([a-z_]+) \(([a-z_]+(?:, [a-z_]+)*)\) values\s/.exec(s);
+      if (!m || !TABLAS.includes(m[1])) throw new Error(`INSERT con una forma que no reconozco:\n${s.slice(0, 200)}`);
+      filas[m[1]] += contarFilasLiterales(s.slice(m[0].length), m[2].split(', ').length, m[1]);
+      inserts[m[1]].push(s);
+    } else if (/^update /.test(bajo)) {
+      const i = updatesEsperados.indexOf(plano);
+      if (i < 0 || updates.includes(plano)) throw new Error(`UPDATE que no es el de las URL de fotos:\n${s.slice(0, 200)}`);
+      updates.push(plano);
+    } else if (/^select setval\(/.test(bajo)) {
+      const t = TABLAS.find((x) => plano === textoSetval(x));
+      if (!t || setvals[t]) throw new Error(`setval que no reconozco:\n${s.slice(0, 200)}`);
+      setvals[t] = plano;
     } else if (/^select set_config\('[a-z_]+\.project_url'/.test(cabeza)
       || /^(begin|commit)$/.test(cabeza)
       || /^drop (view|table) if exists public\./.test(cabeza)
       || /^create (table|index|view) /.test(cabeza)
       || /^grant select on public\.v_catalogo, public\.v_kits to anon, authenticated$/.test(cabeza)
-      || (/^do \$\$/.test(bajo) && bajo.includes('lectura publica') && !bajo.includes('insert') && !bajo.includes('delete'))) {
-      // Esquema, vistas y seguridad del profesor: se descartan (los nuestros ya existen).
+      || (/^do \$\$/.test(bajo) && bajo.includes('lectura publica'))) {
+      // Esquema, vistas y seguridad del profesor: se DESCARTAN (no se copian ni se ejecutan).
     } else {
       throw new Error(`Sentencia que no reconozco en el SQL del profesor (no se genera nada):\n${s.slice(0, 200)}`);
     }
@@ -148,13 +154,60 @@ export function analizar(sql) {
   for (const t of TABLAS) {
     if (inserts[t].length === 0) throw new Error(`Faltan los INSERT de ${t}.`);
     if (!setvals[t]) throw new Error(`Falta el setval de ${t}.`);
-    if (conteoComentado[t] !== esperado.filas[t]) {
-      throw new Error(`El ${esperado.nombre} debería traer ${esperado.filas[t]} filas en ${t} y el archivo dice ` +
-        `${conteoComentado[t] ?? '(nada)'}. Revisa que sea el ZIP correcto.`);
+    for (const [fuente, n] of [['los INSERT', filas[t]], ['el comentario', conteoComentado[t]]]) {
+      if (n !== esperado.filas[t]) {
+        throw new Error(`El ${esperado.nombre} debería traer ${esperado.filas[t]} filas en ${t} y ${fuente} ` +
+          `dice ${n ?? '(nada)'}. Revisa que sea el ZIP correcto.`);
+      }
     }
   }
   if (updates.length !== 2) throw new Error(`Esperaba 2 UPDATE de URL de fotos y hay ${updates.length}.`);
-  return { parametro, esperado, inserts, updates, setvals };
+  // Se emiten en el orden esperado (product_images y luego kits).
+  return { parametro, esperado, inserts, updates: updatesEsperados, setvals: Object.fromEntries(TABLAS.map((t) => [t, textoSetval(t)])) };
+}
+
+const textoSetval = (t) =>
+  `select setval(pg_get_serial_sequence('public.${t}', 'id'), coalesce((select max(id) from public.${t}), 0) + 1, false)`;
+const textosUpdate = (p) => [
+  `update public.product_images set url = rtrim(current_setting('${p}'), '/') || '/storage/v1/object/public/catalogo/' || storage_path`,
+  `update public.kits set image_url = rtrim(current_setting('${p}'), '/') || '/storage/v1/object/public/catalogo/' || image_path where image_path is not null`,
+];
+
+// Literales permitidos en los VALUES: null, true, false, números y cadenas estándar '…''…'.
+// Sin E'…', sin $…$, sin funciones, casts, subconsultas ni operadores.
+const LITERAL = /null|true|false|-?\d+(?:\.\d+)?|'(?:[^']|'')*'/y;
+
+/** Valida que `texto` sea solo (lit, …), (lit, …) con `columnas` valores por fila. Devuelve cuántas filas hay. */
+export function contarFilasLiterales(texto, columnas, tabla = '') {
+  let i = 0;
+  const n = texto.length;
+  const mal = () => { throw new Error(`Los VALUES de ${tabla} traen algo que no es un dato simple cerca de: ${texto.slice(i, i + 80)}`); };
+  const espacios = () => { while (i < n && /\s/.test(texto[i])) i++; };
+  let filas = 0;
+  for (;;) {
+    espacios();
+    if (texto[i] !== '(') mal();
+    i++;
+    let valores = 0;
+    for (;;) {
+      espacios();
+      LITERAL.lastIndex = i;
+      const m = LITERAL.exec(texto);
+      if (!m) mal();
+      i += m[0].length;
+      valores++;
+      espacios();
+      if (texto[i] === ',') { i++; continue; }
+      if (texto[i] === ')') { i++; break; }
+      mal();
+    }
+    if (valores !== columnas) mal();
+    filas++;
+    espacios();
+    if (i >= n) return filas;
+    if (texto[i] !== ',') mal();
+    i++;
+  }
 }
 
 const lista = (xs) => xs.map((x) => `'${x}'`).join(', ');
@@ -164,28 +217,44 @@ export function generarImportacion(sql, { origen = 'catalogo.sql' } = {}) {
   const { parametro, esperado, inserts, updates, setvals } = analizar(sql);
   const tablas7 = lista(TABLAS);
   const regs = `array[${TABLAS.map((t) => `'public.${t}'::regclass`).join(', ')}]`;
+  const vistas = `array['public.v_catalogo'::regclass, 'public.v_kits'::regclass]`;
+  // Sin information_schema: este solo muestra filas del rol actual y, si el dueño de las
+  // tablas no es quien corre el script, la comparación saldría vacía y pasaría sin mirar.
   const firma = `
     insert into _cocoa_firma
-    select 'politicas', coalesce(string_agg(tablename || ':' || policyname || ':' || permissive || ':' || cmd
-                                            || ':' || array_to_string(roles, '+'), ',' order by tablename, policyname), '')
+    select 'politicas', coalesce(string_agg(concat_ws(':', tablename, policyname, permissive, cmd,
+                                            array_to_string(roles, '+'), qual, with_check), ',' order by tablename, policyname), '')
       from pg_policies where schemaname = 'public' and tablename in (${tablas7})
     union all
-    select 'llaves', coalesce(string_agg(conrelid::regclass || '.' || conname, ',' order by conrelid::regclass::text, conname), '')
+    select 'llaves', coalesce(string_agg(conrelid::regclass || '.' || conname || ' ' || pg_get_constraintdef(oid), ','
+                                         order by conrelid::regclass::text, conname), '')
       from pg_constraint
      where contype = 'f'
        and (conrelid = any (${regs}) or confrelid = any (${regs}))
     union all
-    select 'disparadores', coalesce(string_agg(tgrelid::regclass || '.' || tgname, ',' order by tgrelid::regclass::text, tgname), '')
+    select 'disparadores', coalesce(string_agg(tgrelid::regclass || '.' || tgname || ':' || tgenabled::text || ':' || tgfoid::regproc, ','
+                                               order by tgrelid::regclass::text, tgname), '')
       from pg_trigger where not tgisinternal and tgrelid = any (${regs})
     union all
-    select 'permisos', coalesce(string_agg(grantee || ':' || table_name || ':' || column_name || ':' || privilege_type, ','
-                                           order by grantee, table_name, column_name, privilege_type), '')
-      from information_schema.column_privileges
-     where table_schema = 'public' and grantee in ('anon', 'authenticated')
-       and table_name in (${tablas7}, 'v_catalogo', 'v_kits')
+    select 'permisos', coalesce(string_agg(x, ',' order by x), '') from (
+      select r || ':' || c.relname || ':' || a.attname || ':' || p x
+        from unnest(array['anon', 'authenticated']) r
+       cross join pg_class c
+        join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+       cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'REFERENCES']) p
+       where c.oid = any (${regs} || ${vistas}) and has_column_privilege(r, c.oid, a.attnum, p)
+      union all
+      select r || ':' || c.relname || ':*:' || p
+        from unnest(array['anon', 'authenticated']) r
+       cross join pg_class c
+       cross join unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER']) p
+       where c.oid = any (${regs} || ${vistas}) and has_table_privilege(r, c.oid, p)) y
     union all
-    select 'rls', coalesce(string_agg(relname || ':' || relrowsecurity, ',' order by relname), '')
-      from pg_class where oid = any (${regs})`;
+    select 'rls', coalesce(string_agg(relname || ':' || relrowsecurity || ':' || relforcerowsecurity, ',' order by relname), '')
+      from pg_class where oid = any (${regs})
+    union all
+    select 'vistas', coalesce(string_agg(c.relname || ':' || pg_get_viewdef(c.oid), ',' order by c.relname), '')
+      from pg_class c where c.oid = any (${vistas})`;
 
   const partes = [];
   partes.push(`-- =====================================================================
@@ -258,26 +327,43 @@ begin
             where a.valor is distinct from d.valor loop
     raise exception 'Cambiaron los/las % del catálogo. Se deshizo todo.', r.tipo;
   end loop;
-  if (select count(*) from _cocoa_firma) <> 5 then
+  if (select count(*) from _cocoa_firma) <> 6
+     or (select valor from _cocoa_firma where tipo = 'permisos') = '' then
     raise exception 'No se pudo comparar la seguridad del catálogo. Se deshizo todo.';
   end if;
 
-  if has_column_privilege('anon', 'public.assets', 'cost_price', 'select')
-     or has_column_privilege('anon', 'public.assets', 'serial_number', 'select')
-     or has_column_privilege('anon', 'public.assets', 'notes', 'select') then
-    raise exception 'anon podría leer costos, series o notas de assets. Vuelve a ejecutar 02_seguridad_catalogo.sql. Se deshizo todo.';
+  -- Columnas internas (02_seguridad_catalogo): ni anon ni authenticated las leen, y nadie
+  -- del cliente escribe en el catálogo.
+  for r in
+    select rol, c.relname, a.attname
+      from unnest(array['anon', 'authenticated']) rol
+     cross join pg_class c
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+     where (c.oid = 'public.assets'::regclass and a.attname not in ('id', 'product_id', 'status'))
+        or (c.oid = 'public.stock_items'::regclass and a.attname = 'notes')
+        or (c.oid = 'public.kits'::regclass and a.attname in ('discount_pct', 'legacy_carts_count'))
+  loop
+    if has_column_privilege(r.rol, format('public.%I', r.relname), r.attname, 'select') then
+      raise exception '% podría leer %.% (costos, series o notas). Vuelve a ejecutar 02_seguridad_catalogo.sql. Se deshizo todo.',
+        r.rol, r.relname, r.attname;
+    end if;
+  end loop;
+  if exists (select 1 from unnest(array['anon', 'authenticated']) rol
+              cross join unnest(${regs}) t
+              where has_table_privilege(rol, t, 'INSERT, UPDATE, DELETE, TRUNCATE')) then
+    raise exception 'anon o authenticated pueden escribir en el catálogo. Se deshizo todo.';
   end if;
   if not has_table_privilege('anon', 'public.v_catalogo', 'select')
      or not has_table_privilege('anon', 'public.v_kits', 'select') then
     raise exception 'anon ya no puede leer v_catalogo o v_kits. Se deshizo todo.';
   end if;
 
-  if (select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns
-       where table_schema = 'public' and table_name = 'v_catalogo') is distinct from '${V_CATALOGO}' then
+  if (select string_agg(attname, ',' order by attnum) from pg_attribute
+       where attrelid = 'public.v_catalogo'::regclass and attnum > 0 and not attisdropped) is distinct from '${V_CATALOGO}' then
     raise exception 'v_catalogo no tiene las columnas esperadas. Se deshizo todo.';
   end if;
-  if (select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns
-       where table_schema = 'public' and table_name = 'v_kits') is distinct from '${V_KITS}' then
+  if (select string_agg(attname, ',' order by attnum) from pg_attribute
+       where attrelid = 'public.v_kits'::regclass and attnum > 0 and not attisdropped) is distinct from '${V_KITS}' then
     raise exception 'v_kits no tiene las columnas esperadas. Se deshizo todo.';
   end if;
 
@@ -361,6 +447,8 @@ function principal() {
       process.exit(1);
     }
   }
+  // Si algo falla, que no quede en disco un 08 viejo (por ejemplo, el del demo) que se pegue por error.
+  for (const rel of [SALIDA_IMPORTACION, SALIDA_LIMPIEZA]) fs.rmSync(path.join(raiz, rel), { force: true });
   const sql = fs.readFileSync(entrada, 'utf8');
   let importacion;
   try {

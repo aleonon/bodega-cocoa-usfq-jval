@@ -98,6 +98,20 @@ test('el generador copia los INSERT, descarta DROP/CREATE/políticas/grants y no
   // Una sentencia desconocida detiene el generador.
   assert.throws(() => generarImportacion(`${sqlDemo}\nalter table public.assets add column x int;`), /no reconozco/);
   assert.throws(() => generarImportacion(sqlDemo.replace('-- products (30 filas)', '-- products (31 filas)')), /30 filas/);
+  // Solo se copia la forma exacta: nada de E'…', ON CONFLICT, SELECT, $…$ ni UPDATE/setval con añadidos.
+  const ataques = [
+    "insert into public.categories (id, name, slug) values (997, E'x\\'', 'y'); grant all on public.assets to anon; --');",
+    "insert into public.categories (id, name, slug) select 1, email, 'z' from auth.users;",
+    "insert into public.categories (id, name, slug) values (998, 'a', 'b') on conflict (id) do update set name = 'x';",
+    "insert into public.categories (id, name, slug) values (999, 'a', lower('B'));",
+    "insert into public.categories (id, name, slug) values (999, 'a', 'b'), (1000, 'c');",
+    "insert into public.categories (id, name, a$q$) values (999, 'a', 'b'); grant all on public.assets to anon; select $q$;",
+    "update public.kits set image_url = 'x', published_on_web = (select true) where image_path is not null;",
+    "select setval(pg_get_serial_sequence('public.kits', 'id'), coalesce((select max(id) from public.kits), 0) + 1, false), (select count(*) from public.profiles);",
+  ];
+  for (const a of ataques) {
+    assert.throws(() => generarImportacion(sqlDemo.replace('\ncommit;', `\n${a}\ncommit;`)), Error, a.slice(0, 60));
+  }
   // Partir respeta comillas con ; y '' dentro, y $$.
   assert.deepEqual(partirSentencias(`select 'a;b''c'; do $$ begin null; end $$;\n-- fin\n`),
     [`select 'a;b''c'`, 'do $$ begin null; end $$']);
@@ -221,9 +235,40 @@ test('si anon pudiera leer cost_price, el 08 se deshace entero', opciones, async
     await db.exec(generarLimpieza());
     const msg = await debeFallar(db.exec(conUrl(generarImportacion(sqlCompleto))));
     await db.exec('rollback');
-    assert.match(msg, /anon podría leer costos/);
+    assert.match(msg, /anon podría leer assets\.cost_price/);
     assert.deepEqual(await conteos(), antes, 'no cambió nada');
   } finally {
     await db.exec('revoke select (cost_price) on public.assets from anon');
+  }
+});
+
+test('si authenticated pudiera leer las notas de los lotes, el 08 se deshace entero', opciones, async () => {
+  const antes = await conteos();
+  await db.exec('grant select (notes) on public.stock_items to authenticated');
+  try {
+    const msg = await debeFallar(db.exec(conUrl(generarImportacion(sqlCompleto))));
+    await db.exec('rollback');
+    assert.match(msg, /authenticated podría leer stock_items\.notes/);
+    assert.deepEqual(await conteos(), antes);
+  } finally {
+    await db.exec('revoke select (notes) on public.stock_items from authenticated');
+  }
+});
+
+test('si v_kits no tiene las columnas esperadas, el 08 no entra', opciones, async () => {
+  const base = db;
+  db = await nuevaBase();
+  try {
+    await db.exec(sqlDemo);
+    for (const s of ['02_seguridad_catalogo', '03_cuentas', '04_reservas', '07c_kits_admin']) await db.exec(leer(`supabase/sql/${s}.sql`));
+    await db.exec(`create or replace view public.v_kits with (security_invoker = true) as
+      select k.id, k.name, k.slug, k.description, k.image_url, k.available_count, '[]'::jsonb as items, 1 as extra
+        from public.kits k`);
+    const msg = await debeFallar(db.exec(conUrl(generarImportacion(sqlCompleto))));
+    await db.exec('rollback');
+    assert.match(msg, /v_kits no tiene las columnas esperadas/);
+    assert.deepEqual(await conteos(), DEMO);
+  } finally {
+    db = base;
   }
 });
