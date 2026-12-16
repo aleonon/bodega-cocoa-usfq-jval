@@ -1,7 +1,8 @@
 # API de cuentas para la interfaz
 
 > Funciones de la base para gestionar cuentas desde el panel del administrador. Scripts: [`03_cuentas.sql`](../supabase/sql/03_cuentas.sql), [`07_cuentas_admin.sql`](../supabase/sql/07_cuentas_admin.sql) y [`07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). En el cliente, **solo** [`client/src/api/cuentasAdmin.ts`](../client/src/api/cuentasAdmin.ts) las llama. Los kits ([`07c_kits_admin.sql`](../supabase/sql/07c_kits_admin.sql), con su propio archivo de API) están en la sección «Kits», al final.
-> Todas son `SECURITY DEFINER` con `search_path = ''`, validan **dentro** que quien llama sea administrador habilitado (`auth.uid()`), dejan fila en `audit_log` y no se pueden ejecutar sin sesión (`REVOKE` a `public` y `anon`). Actualizado: 12 dic 2026.
+> Todas son `SECURITY DEFINER` con `search_path = ''`, validan **dentro** que quien llama sea administrador habilitado (`auth.uid()`) y no se pueden ejecutar sin sesión (`REVOKE` a `public` y `anon`). La excepción es `private.caracteres_visibles`: es una utilidad sin permisos especiales que no se llama desde el cliente.
+> **Dejan fila en `audit_log`** las que cambian algo: `approve_account`, `reject_account`, `disable_account` y `enable_account` (03); `admin_crear_cuenta` y `admin_revocar_preautorizacion` (07); `admin_calificar_cuenta`, `admin_registrar_sancion` y `admin_cumplir_sancion` (07b). **No dejan fila** las que solo leen o calculan: `admin_historial_cuenta`, `admin_promedios_calificacion` y `private.caracteres_visibles`. Actualizado: 15 dic 2026.
 
 ## Lecturas (RLS)
 
@@ -58,14 +59,14 @@ Ninguna cambia el estado de la cuenta ni bloquea reservas: para eso está `disab
 
 - **Estrellas:** de 1 a 5.
 - **Observación:** opcional; `null` o `''` = solo estrellas. Si se escribe, de 5 a 500 caracteres **visibles**: una de solo espacios o tabuladores se rechaza (CA-8.6).
-- **Motivos rápidos:** subconjunto de `retraso`, `dano`, `accesorio_faltante`, `incumplimiento_normas`, `trato`. Se guardan sin repetir.
+- **Motivos rápidos:** subconjunto de `retraso`, `dano`, `accesorio_faltante`, `incumplimiento_normas`, `trato`. Se guardan sin repetir y **aparte** de la observación: la interfaz no copia su texto a la observación.
 - Devuelve el id de la calificación. `audit_log`: `rate_account`.
 
 ### `admin_registrar_sancion(p_id uuid, p_tipo text, p_descripcion text, p_monto numeric default null) returns bigint`
 
 - **Tipo:** `multa` o `sancion`.
 - **Descripción:** obligatoria, de 5 a 500 caracteres visibles.
-- **Monto:** opcional, en USD, no negativo; se redondea a 2 decimales.
+- **Monto:** opcional, en USD, de 0 a 99999.99 y con 2 decimales como máximo. No se redondea: 12.345 o 99999999.995 se rechazan.
 - Nace `vigente`. `audit_log`: `register_sanction`.
 
 ### `admin_cumplir_sancion(p_sancion bigint)`
@@ -93,9 +94,9 @@ Promedio (1 decimal) y número de calificaciones por cuenta. Las cuentas sin cal
 | `admin_revocar_preautorizacion` | `P0002` | «No hay una preautorización pendiente para ese correo.» |
 | `disable_account`, `reject_account` | `22023` | «Escribe un motivo de al menos 5 caracteres.» · «El motivo no puede pasar de 500 caracteres.» |
 | `admin_calificar_cuenta` | `22023` | «Elige de 1 a 5 estrellas.» · «Escribe una observación de al menos 5 caracteres o déjala vacía.» · «La observación no puede pasar de 500 caracteres.» · «Hay un motivo rápido que no existe.» |
-| `admin_registrar_sancion` | `22023` | «Elige si es una multa o una sanción.» · «Escribe una descripción de al menos 5 caracteres.» · «La descripción no puede pasar de 500 caracteres.» · «El monto no puede ser negativo.» · «El monto es demasiado alto.» |
+| `admin_registrar_sancion` | `22023` | «Elige si es una multa o una sanción.» · «Escribe una descripción de al menos 5 caracteres.» · «La descripción no puede pasar de 500 caracteres.» · «El monto no puede ser negativo.» · «El monto puede tener como máximo 2 decimales.» · «El monto no puede pasar de 99999.99 dólares.» |
 | `admin_cumplir_sancion` | `22023` / `P0002` | «Esa sanción ya estaba marcada como cumplida.» / «No encontramos esa sanción.» |
-| calificar y sancionar | `42501` / `P0002` | «No puedes calificar tu propia cuenta.» · «No puedes sancionar tu propia cuenta.» / «No encontramos esa cuenta.» |
+| calificar y sancionar | `42501` / `P0002` | «No puedes calificar ni sancionar tu propia cuenta.» (la interfaz lo muestra tal cual, no como falta de permiso) / «No encontramos esa cuenta.» |
 
 ## Ejemplo con supabase-js
 

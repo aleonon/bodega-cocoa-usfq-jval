@@ -252,6 +252,8 @@ En el **SQL Editor**, en este orden, cada archivo completo y **Run**:
 1. **Otra vez** [`supabase/sql/03_cuentas.sql`](../supabase/sql/03_cuentas.sql). Agrega `private.caracteres_visibles` y hace que `disable_account` («Bloquear») y `reject_account` cuenten solo caracteres visibles en el motivo. Sin cambios de firma. Es idempotente: no borra datos.
 2. [`supabase/sql/07b_calificaciones.sql`](../supabase/sql/07b_calificaciones.sql). Crea `account_ratings`, `account_sanctions` y las funciones `admin_calificar_cuenta`, `admin_registrar_sancion`, `admin_cumplir_sancion`, `admin_historial_cuenta` y `admin_promedios_calificacion`. Es idempotente. Si falla con «Falta 03_cuentas.sql…», pega primero el 03.
 
+**Si ya habías pegado el 07b antes del 15 dic 2026, vuelve a pegarlo completo** (solo el 07b; el 03 no cambió). Cambian dos mensajes y una regla, sin tocar firmas, tablas ni datos: calificar o sancionar la propia cuenta dice «No puedes calificar ni sancionar tu propia cuenta.», y el monto de una multa ya no se redondea (más de 2 decimales o más de 99999.99 se rechazan). Comprobación: `select public.admin_registrar_sancion(null, 'multa', 'prueba', 12.345);` en el SQL Editor responde «Necesitas iniciar sesión.» (sin sesión no llega a la regla); la regla se ve en el panel al escribir 12.345 en el monto.
+
 ### Cómo sé que funcionó
 
 | Consulta | Resultado esperado |
