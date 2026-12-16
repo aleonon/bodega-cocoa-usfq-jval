@@ -3,9 +3,17 @@
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-title);
-  line-height: var(--leading-title);
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
+  line-height: var(--leading-display);
+}
+.titulo::after {
+  content: '';
+  display: block;
+  inline-size: var(--accent-bar);
+  block-size: var(--rule-strong);
+  margin-top: var(--space-3);
+  background: var(--color-red);
 }
 .proximamente { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-gray-700); }
 .descripcion { color: var(--color-muted); }

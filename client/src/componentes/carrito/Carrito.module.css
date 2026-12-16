@@ -17,29 +17,28 @@
 
 .aviso {
   padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   color: var(--color-warning);
   background: var(--color-warning-bg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 .alerta {
   padding: var(--space-4) var(--space-5);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-control);
   color: var(--color-error);
   background: var(--color-error-bg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 
 /* Lista de ítems */
-.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); }
+/* Sin cajas (2B): cada ítem separado por una línea de 1 px en gris 200. */
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: var(--rule-width) solid var(--color-gray-200); }
 .linea {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5);
-  border: var(--border-width) solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-white);
+  padding-block: var(--space-5);
+  border-bottom: var(--rule-width) solid var(--color-gray-200);
 }
 .cabeceraLinea { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; justify-content: space-between; }
 .nombre { font-size: var(--text-lg); font-weight: var(--weight-semibold); color: var(--color-black); overflow-wrap: anywhere; }
@@ -50,10 +49,10 @@
 .botonCantidad {
   min-width: var(--control-min-height);
   min-height: var(--control-min-height);
-  border: var(--border-width) solid var(--color-black);
-  border-radius: var(--radius-button);
-  background: var(--color-white);
-  color: var(--color-coal);
+  border: var(--border-width-button) solid var(--color-black);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-black);
   font: inherit;
   font-weight: var(--weight-semibold);
   cursor: pointer;
@@ -79,34 +78,42 @@
 .errorCampo { color: var(--color-error); font-size: var(--text-sm); font-weight: var(--weight-semibold); }
 
 /* Paneles del resumen */
-/* Panel de formulario (selector de fechas y resumen): plano, abierto por una línea negra. */
+/* Panel de formulario (selector de fechas y resumen): gris 50, radio de tarjeta, sin bordes. */
 .panel {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  padding: var(--space-5) var(--space-5) var(--space-6);
-  border-top: var(--rule-strong) solid var(--color-black);
-  background: var(--color-paper);
+  padding: var(--space-6);
+  border-radius: var(--radius-card);
+  background: var(--color-gray-50);
 }
-.subtitulo { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+/* «Enviar solicitud»: único acento rojo del Carrito (el selector de fechas queda secundario). */
+.panel[aria-labelledby='titulo-envio'] button[type='submit']:not(:disabled) {
+  background: var(--color-red);
+  border-color: var(--color-red);
+  color: var(--color-white);
+}
+.panel[aria-labelledby='titulo-envio'] button[type='submit']:hover:not(:disabled) { background: var(--color-red-deep); border-color: var(--color-red-deep); }
+.subtitulo { font-size: var(--text-subtitle); font-weight: var(--weight-semibold); line-height: var(--leading-title); }
 .grupo { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .leyenda { padding: 0; font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); text-transform: uppercase; color: var(--color-black); }
 .rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--card-min-width)), 1fr)); gap: var(--space-4); }
 .campo { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
-.etiqueta { font-weight: var(--weight-semibold); }
+.etiqueta { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-black); }
 .ayuda { font-size: var(--text-sm); color: var(--color-muted); }
 .entrada {
   width: 100%;
   min-height: var(--control-min-height);
   padding: var(--space-2) var(--space-3);
-  border: var(--border-width) solid var(--color-black);
+  /* Contorno gris 500 (5.3:1, WCAG 1.4.11); negro al pasar el cursor */
+  border: var(--border-width) solid var(--color-gray-500);
   border-radius: var(--radius-control);
   font: inherit;
   color: var(--color-coal);
   background: var(--color-white);
-  transition: box-shadow var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
-.entrada:hover:not(:disabled) { box-shadow: inset 0 0 0 var(--border-width) var(--color-black); }
+.entrada:hover:not(:disabled) { border-color: var(--color-black); }
 /* Inválido: borde doble en color de error; el mensaje debajo lo explica (no solo color). */
 .entrada[aria-invalid='true'] { border-color: var(--color-error); box-shadow: inset 0 0 0 var(--border-width) var(--color-error); }
 textarea.entrada { resize: vertical; }
@@ -121,8 +128,7 @@ textarea.entrada { resize: vertical; }
   max-width: var(--reading-max);
   padding: var(--space-6);
   border-radius: var(--radius-card);
-  background: var(--color-paper);
-  border: var(--border-width) solid var(--color-line);
+  background: var(--color-gray-50);
 }
 .exito h2 { font-size: var(--text-xl); }
 .acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }

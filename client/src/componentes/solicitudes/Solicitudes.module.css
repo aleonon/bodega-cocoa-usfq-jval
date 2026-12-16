@@ -1,15 +1,14 @@
-.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-5); max-width: var(--reading-max); }
+/* Sin cajas (2B): solicitudes separadas por líneas de 1 px en gris 200. */
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; max-width: var(--reading-max); border-top: var(--rule-width) solid var(--color-gray-200); }
 .tarjeta {
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  padding: var(--space-5) var(--space-6);
-  border: var(--border-width) solid var(--color-line);
-  border-radius: var(--radius-card);
-  background: var(--color-white);
+  padding-block: var(--space-5);
+  border-bottom: var(--rule-width) solid var(--color-gray-200);
 }
 .cabecera { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); align-items: center; justify-content: space-between; }
-.titulo { font-size: var(--text-lg); font-weight: var(--weight-semibold); }
+.titulo { font-size: var(--text-subtitle); font-weight: var(--weight-semibold); line-height: var(--leading-title); }
 .ventana { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); font-weight: var(--weight-semibold); }
 .items { margin: 0; padding-left: var(--space-5); overflow-wrap: anywhere; }
 .etiqueta { font-weight: var(--weight-semibold); }

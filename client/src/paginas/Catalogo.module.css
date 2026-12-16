@@ -199,3 +199,6 @@
 }
 .cantidad { font-weight: var(--weight-semibold); white-space: nowrap; }
 .accionesFicha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }
+/* «Agregar» es la acción principal de la ficha: único acento rojo de la pantalla. */
+.accionesFicha button:not(:disabled) { background: var(--color-red); border-color: var(--color-red); color: var(--color-white); }
+.accionesFicha button:hover:not(:disabled) { background: var(--color-red-deep); border-color: var(--color-red-deep); }

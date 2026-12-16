@@ -4,9 +4,8 @@
   align-items: flex-start;
   gap: var(--space-4);
   padding: var(--space-6);
-  background: var(--color-paper);
-  border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius-card);
+  background: var(--color-gray-50);
 }
 .titulo { font-family: var(--font-body); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .descripcion { color: var(--color-muted); }

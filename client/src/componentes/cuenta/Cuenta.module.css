@@ -10,25 +10,26 @@
 .error { color: var(--color-error); background: var(--color-error-bg); }
 .neutro { color: var(--color-neutral); background: var(--color-neutral-bg); }
 .exito { color: var(--color-success); background: var(--color-success-bg); }
-.titulo { font-size: var(--text-xl); font-weight: var(--weight-semibold); color: inherit; }
+.titulo { font-size: var(--text-section); font-weight: var(--weight-semibold); line-height: var(--leading-title); color: inherit; }
 .motivo { font-weight: var(--weight-semibold); }
 .acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
 .formulario { display: flex; flex-direction: column; gap: var(--space-5); max-width: var(--search-max); }
 .campo { display: flex; flex-direction: column; gap: var(--space-2); }
-.etiqueta { font-weight: var(--weight-semibold); }
+.etiqueta { font-size: var(--text-sm); font-weight: var(--weight-medium); color: var(--color-black); }
 .ayuda { font-size: var(--text-sm); color: var(--color-muted); }
 .entrada {
   min-height: var(--control-min-height);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-black);
+  /* Contorno gris 500 (5.3:1, WCAG 1.4.11); negro al pasar el cursor */
+  border: var(--border-width) solid var(--color-gray-500);
   border-radius: var(--radius-control);
   font: inherit;
   color: var(--color-coal);
   background: var(--color-white);
-  transition: box-shadow var(--motion-fast) var(--ease-out);
+  transition: border-color var(--motion-fast) var(--ease-out);
 }
-.entrada:hover:not(:disabled) { box-shadow: inset 0 0 0 var(--border-width) var(--color-black); }
+.entrada:hover:not(:disabled) { border-color: var(--color-black); }
 /* Inválido: borde doble en color de error; el mensaje debajo lo explica (no solo color). */
 .entrada[aria-invalid='true'] { border-color: var(--color-error); box-shadow: inset 0 0 0 var(--border-width) var(--color-error); }
 .codigo { font-size: var(--text-xl); letter-spacing: var(--space-2); max-width: var(--card-min-width); }
