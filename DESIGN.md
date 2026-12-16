@@ -119,7 +119,7 @@ Titulares display en **mayúsculas**, con tracking negativo ligero. Fuentes auto
 | `--radius-button` | 4 px | Botones (rectangulares, v2) |
 | `--radius-card` | 16 px | Tarjetas informativas / componentes base |
 | `--radius-panel` | 24 px | Paneles amplios y vistas editoriales |
-| `--radius-product` | 26 px | Tarjeta / fotografía protagonista del catálogo |
+| `--radius-product` | 4 px | Fotografía protagonista del catálogo (cartela, v2) |
 | `--radius-pill` | 999 px | Cápsula de navegación, contador del carrito e insignias de estado |
 | `--shadow-panel` | `0 16px 40px rgba(0,0,0,.07)` | Superficies elevadas grandes |
 | `--shadow-soft` | `0 10px 28px rgba(0,0,0,.05)` | Elevación discreta |
@@ -179,7 +179,7 @@ Crear `client/src/styles/tokens.css` (o ubicación equivalente según el stack) 
   --radius-control: 4px;
   --radius-card: 16px;
   --radius-panel: 24px;
-  --radius-product: 26px;
+  --radius-product: 4px;
   --radius-pill: 999px;
   --shadow-panel: 0 16px 40px rgba(0, 0, 0, .07);
   --shadow-soft: 0 10px 28px rgba(0, 0, 0, .05);

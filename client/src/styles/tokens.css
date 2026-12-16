@@ -50,7 +50,7 @@
   --radius-control: 4px;
   --radius-card: 16px;
   --radius-panel: 24px;
-  --radius-product: 26px;
+  --radius-product: 4px;
   --radius-pill: 999px;
   --shadow-panel: 0 16px 40px rgba(0, 0, 0, .07);
   --shadow-soft: 0 10px 28px rgba(0, 0, 0, .05);
@@ -154,8 +154,10 @@
   --tracking-title: -.01em;
   --tracking-label: .08em;
   --tracking-button: .01em;
+  /* Título de sección (DESIGN.md §3: 26–32 px móvil, 34–48 px escritorio) */
+  --text-section: clamp(26px, 1.8vw + 19px, 44px);
   /* Palabra de gran escala de la portada (FRAME) */
-  --text-hero: clamp(56px, 12vw + 8px, 184px);
+  --text-hero: clamp(56px, 18vw + 1rem, 184px);
   /* Palabra en serif dentro de un titular, relativa al titular */
   --editorial-scale: .46em;
 

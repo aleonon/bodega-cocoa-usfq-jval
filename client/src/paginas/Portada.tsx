@@ -21,7 +21,8 @@ export function Portada() {
   return (
     <div className={estilos.pagina}>
       <section className={estilos.presentacion} aria-labelledby="titulo-portada">
-        <h1 id="titulo-portada" className={estilos.titulo}>Bodega COCOA</h1>
+        {/* Una sola palabra en serif (DESIGN.md §3); el nombre accesible sigue siendo «Bodega COCOA». */}
+        <h1 id="titulo-portada" className={estilos.titulo}><span className={estilos.serif}>Bodega</span> COCOA</h1>
         <p className={estilos.lema}>Menos fricción. Más creación.</p>
         <p className={estilos.texto}>
           La bodega de equipos audiovisuales de COCOA, en la USFQ. Cualquiera puede explorar el
@@ -29,7 +30,7 @@ export function Portada() {
           solicitud y siguen su estado; el personal de COCOA la revisa y la aprueba o la rechaza completa.
         </p>
         <div className={estilos.acciones}>
-          <Link className={clasesBoton('principal')} to="/catalogo">Ver catálogo</Link>
+          <Link className={clasesBoton('acento')} to="/catalogo">Ver catálogo</Link>
           {!usuario && <Link className={clasesBoton('secundario')} to="/entrar">Iniciar sesión</Link>}
         </div>
       </section>
