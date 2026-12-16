@@ -1,42 +1,22 @@
-/* Navegación fija (v3): barra de ancho completo en vidrio fino con línea inferior.
-   La cápsula .glass-surface del <nav> se neutraliza aquí; el vidrio vive en la
-   cabecera, con su alternativa sólida (sin soporte, menos transparencia o más contraste). */
+/* Navegación (2B): vuelve la cápsula flotante en liquid glass de main. La geometría y el
+   vidrio (blur, saturación, brillo de borde, sombra suave y alternativa opaca) vienen de
+   .glass-surface en base.css. Nuevo: Inter 500 de 14 px, activo con subrayado rojo de 3 px
+   y hover/foco con texto rojo sobre píldora blanca opaca (5.1:1 sobre cualquier fondo). */
 .cabecera {
   position: sticky;
   top: 0;
   z-index: var(--z-nav);
-  background: var(--glass-surface);
-  border-bottom: var(--rule-width) solid var(--color-gray-200);
-  color: var(--glass-text);
-  -webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  padding-block: var(--space-3);
 }
-@supports not ((backdrop-filter: blur(1em)) or (-webkit-backdrop-filter: blur(1em))) {
-  .cabecera { background: var(--color-white); }
-}
-@media (prefers-reduced-transparency: reduce) {
-  .cabecera { background: var(--color-white); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-@media (prefers-contrast: more) {
-  .cabecera { background: var(--color-white); border-bottom-color: var(--color-coal); -webkit-backdrop-filter: none; backdrop-filter: none; }
-}
-/* Con el menú móvil abierto, fondo opaco: los enlaces no se leen a través del contenido. */
-.cabecera:has(.lista[data-abierto='true']) { background: var(--color-white); }
 
-.cabecera .barra {
+.barra {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-2);
   min-height: var(--nav-height);
-  padding: var(--space-2) 0;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
 }
 
 /* Wordmark / logotipo: única excepción de Archivo Black por debajo de 28 px (DESIGN.md §3). */
@@ -44,6 +24,9 @@
   display: inline-flex;
   align-items: center;
   min-height: var(--control-min-height);
+  padding-inline: var(--space-3);
+  margin-inline-start: calc(var(--space-3) * -1);
+  border-radius: var(--radius-pill);
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-wordmark);
@@ -51,6 +34,7 @@
   text-transform: uppercase;
   color: var(--color-black);
   text-decoration: none;
+  transition: color var(--motion-nav) var(--ease-out), background-color var(--motion-nav) var(--ease-out);
 }
 .punto { color: var(--color-red); }
 
@@ -62,15 +46,16 @@
   padding: var(--space-2) var(--space-4);
   border: var(--border-width-button) solid var(--color-black);
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--color-white);
   color: var(--color-black);
   font: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   cursor: pointer;
+  transition: color var(--motion-nav) var(--ease-out);
 }
 
-/* Móvil: el menú se despliega bajo la marca */
+/* Móvil: el menú se despliega dentro de la cápsula de vidrio */
 .lista {
   display: none;
   flex-basis: 100%;
@@ -82,31 +67,35 @@
 }
 .lista[data-abierto='true'] { display: flex; }
 
-/* Enlaces: Inter 500 de 14 px; activo con subrayado rojo de 3 px (forma, no solo color). */
 .enlace {
   display: flex;
   align-items: center;
   min-height: var(--control-min-height);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--rule-active) solid transparent;
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-pill);
   color: var(--color-black);
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   text-decoration: none;
-  transition: border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+  transition: color var(--motion-nav) var(--ease-out), background-color var(--motion-nav) var(--ease-out);
 }
-.enlace:hover { border-bottom-color: var(--color-gray-200); }
-button.enlace {
-  border: 0;
-  border-bottom: var(--rule-active) solid transparent;
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-sm);
-  font-weight: var(--weight-medium);
-  cursor: pointer;
-}
+button.enlace { border: 0; background: transparent; font: inherit; font-size: var(--text-sm); font-weight: var(--weight-medium); cursor: pointer; }
 .nombre { max-width: var(--card-min-width); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.enlace[aria-current='page'] { border-bottom-color: var(--color-red); }
+/* Activo: subrayado rojo de 3 px (forma, no solo color) */
+.enlace[aria-current='page'] {
+  text-decoration: underline;
+  text-decoration-color: var(--color-red);
+  text-decoration-thickness: var(--rule-active);
+  text-underline-offset: var(--underline-offset);
+}
+/* Hover y foco: texto rojo sobre píldora blanca opaca (rojo sobre blanco 5.1:1) */
+.marca:hover, .marca:focus-visible,
+.enlace:hover, .enlace:focus-visible,
+.botonMenu:hover, .botonMenu:focus-visible {
+  background: var(--nav-hover-bg);
+  color: var(--color-red);
+}
+.marca:hover .punto, .marca:focus-visible .punto { color: inherit; }
 
 /* Escritorio (64em = --breakpoint-nav) */
 @media (min-width: 64em) {
@@ -116,9 +105,13 @@ button.enlace {
     display: flex;
     flex-basis: auto;
     flex-direction: row;
-    gap: var(--space-2);
     padding: 0;
   }
+}
+
+/* Con el menú abierto la cápsula pasa a panel (solo en móvil) */
+@media (max-width: 63.99em) {
+  .barra:has(.lista[data-abierto='true']) { border-radius: var(--radius-panel); }
 }
 
 /* CA-7.1: ícono y número de equipos del carrito. Rojo sólido con texto blanco (5.1:1). */
