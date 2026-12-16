@@ -37,15 +37,10 @@
 /* Capa negra sólida (sin degradado): el blanco de la foto queda a ≥ 5.7:1 con texto blanco. */
 .presentacion::after { z-index: -1; background: var(--overlay-photo); }
 
-/* Lockup (2B): «Bodega» en cursiva arriba y «COCOA» abajo sobre un bloque rojo sólido
-   (token --color-red, por encima de la capa negra: no se oscurece), alineados a la izquierda y
-   pegados. Solo CSS: el bloque es un fondo del <h1> limitado a la última línea. */
+/* Lockup: «Bodega» en cursiva arriba y «COCOA» abajo, en blanco sin fondo, alineados
+   a la izquierda y pegados. */
 .titulo {
   justify-self: start;
-  width: fit-content;
-  padding: 0 var(--hero-block-pad-x) var(--hero-block-pad-y);
-  background: linear-gradient(var(--color-red), var(--color-red)) left bottom /
-    100% calc(var(--leading-lockup) * 1em + 2 * var(--hero-block-pad-y)) no-repeat;
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-hero);
@@ -54,11 +49,9 @@
   text-transform: uppercase;
   color: var(--color-white);
 }
-/* La única palabra en serif, en su propia línea, alineada con el borde del bloque rojo. */
+/* La única palabra en serif, en su propia línea. */
 .serif {
   display: block;
-  margin-inline-start: calc(var(--hero-block-pad-x) * -1);
-  padding-bottom: var(--hero-block-pad-y);
   font-family: var(--font-editorial);
   font-style: italic;
   font-weight: var(--weight-regular);

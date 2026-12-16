@@ -91,7 +91,7 @@ Todos los tamaños son tokens en `tokens.css` (`clamp()` entre 390 y 1280 px).
 
 | Uso | Móvil | Escritorio | Token | Estilo |
 | --- | ---: | ---: | --- | --- |
-| Titular de portada (lockup) | 42 px | 66 px | `--text-hero` | «Bodega» en Instrument Serif Italic encima de «COCOA» en Archivo Black blanco sobre un bloque rojo sólido; interlineado 0.9, pegados y alineados a la izquierda |
+| Titular de portada (lockup) | 42 px | 66 px | `--text-hero` | «Bodega» en Instrument Serif Italic encima de «COCOA» en Archivo Black blanco, sin fondo; interlineado 0.9, pegados y alineados a la izquierda |
 | Frase de la banda roja | 28 px | 44 px | `--text-phrase` | Instrument Serif Italic, blanca sobre rojo sólido |
 | Título de página | 28 px | 40 px | `--text-title` | Archivo Black 400, mayúsculas, línea roja de 2 px debajo |
 | Título de sección | 22 px | 28 px | `--text-section` | **Inter 600** en todos los tamaños |

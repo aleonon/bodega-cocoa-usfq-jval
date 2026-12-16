@@ -170,9 +170,7 @@
   --nav-hover-bg: var(--color-white);
   /* Nombre de equipo en tarjeta */
   --leading-card-name: 1.3;
-  /* Lockup del héroe: bloque rojo sólido detrás de «COCOA» (relativo al titular) */
-  --hero-block-pad-x: .16em;
-  --hero-block-pad-y: .08em;
+  /* Lockup del héroe: interlineado de «Bodega / COCOA» */
   --leading-lockup: .9;
   /* Borde izquierdo del contenido del contenedor, para textos dentro de bandas a ancho completo */
   --container-edge: calc(max(0px, (100vw - var(--container-max)) / 2) + var(--gutter));
