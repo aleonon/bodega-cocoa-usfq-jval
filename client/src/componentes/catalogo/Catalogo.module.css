@@ -4,18 +4,19 @@
   position: relative;
   aspect-ratio: var(--photo-ratio);
   overflow: hidden;
+  /* isolation: el multiply de la foto solo se mezcla con este gris 50 */
+  isolation: isolate;
   background: var(--color-gray-50);
   border-radius: var(--radius-product);
-  transition: box-shadow var(--motion-standard) var(--ease-out);
+  transition: box-shadow var(--motion-hover) var(--ease-out);
 }
 .foto {
   width: 100%;
   height: 100%;
   object-fit: contain;
   padding: var(--space-5);
-  /* normal mientras no se confirme que todas las fotos tienen fondo claro (tokens.css) */
+  /* multiply (2B): el fondo blanco de la foto se funde con el gris 50; las oscuras no cambian */
   mix-blend-mode: var(--photo-blend);
-  transition: transform var(--motion-standard) var(--ease-out);
 }
 .pendiente {
   display: flex;
@@ -66,15 +67,14 @@
 /* Cartela: foto protagonista, nombre jerarquizado, datos en una línea y acciones;
    sin caja, separada por espacio negativo. */
 .tarjeta { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; }
-.tarjeta:hover .marco { box-shadow: var(--shadow-hover); }
-@media (prefers-reduced-motion: no-preference) {
-  .tarjeta:hover .foto { transform: scale(var(--photo-hover-scale)); }
-}
+/* Hover y foco (2B): sombra roja suave en la foto, sin movimiento. */
+.tarjeta:hover .marco,
+.tarjeta:focus-within .marco { box-shadow: var(--shadow-card-hover); }
 .nombre {
   margin-top: var(--space-1);
   font-size: var(--text-card-name);
   font-weight: var(--weight-semibold);
-  line-height: var(--leading-title);
+  line-height: var(--leading-card-name);
   color: var(--color-black);
   overflow-wrap: anywhere;
 }
