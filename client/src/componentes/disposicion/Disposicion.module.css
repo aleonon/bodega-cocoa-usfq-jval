@@ -34,9 +34,8 @@
   to { opacity: 1; transform: none; }
 }
 
-/* Pie (2B): carbón, dos bloques con respiro y un solo divisor entre ellos.
-   Arriba la marca (wordmark) y el lema grande en Instrument Serif Italic blanca;
-   abajo, tras una línea de 1 px, los créditos en 14 px gris claro (13.2:1). */
+/* Pie (2B): carbón, dos bloques con respiro y un solo divisor entre ellos: arriba la
+   marca (wordmark); abajo, tras una línea de 1 px, los créditos en 14 px gris claro (13.2:1). */
 .pie {
   background: var(--color-coal);
   color: var(--color-white);
@@ -53,29 +52,9 @@
   text-transform: uppercase;
   color: var(--color-white);
 }
-.lema {
-  max-width: var(--footer-lema-max);
-  margin-top: var(--space-4);
-  font-family: var(--font-editorial);
-  font-style: italic;
-  font-weight: var(--weight-regular);
-  font-size: var(--text-phrase);
-  line-height: var(--leading-title);
-  color: var(--color-white);
-}
 .creditos {
   padding-top: var(--space-5);
   border-top: var(--rule-width) solid var(--color-footer-rule);
   font-size: var(--text-sm);
   color: var(--color-gray-200);
-}
-/* Escritorio (64em): la marca y el lema en columnas alineadas; créditos debajo. */
-@media (min-width: 64em) {
-  .pieInterior > div {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    align-items: baseline;
-    column-gap: var(--space-6);
-  }
-  .lema { margin-top: 0; }
 }

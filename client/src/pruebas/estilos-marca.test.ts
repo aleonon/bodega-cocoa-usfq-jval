@@ -68,7 +68,7 @@ describe('ronda 2B (≥ 4.5:1)', () => {
 });
 
 describe('pie en carbón (≥ 4.5:1)', () => {
-  it('lema y marca: blanco sobre carbón', () => {
+  it('marca: blanco sobre carbón', () => {
     expect(contraste('color-white', 'color-coal')).toBeGreaterThanOrEqual(4.5);
   });
   it('créditos: gris 200 sobre carbón', () => {
