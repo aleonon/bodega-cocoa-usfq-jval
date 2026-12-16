@@ -57,6 +57,8 @@
 | B13 | **Avisos sin correo:** cuenta deshabilitada y entrega quedan `omitido` | CA-12.7 no los pide. La persona bloqueada se entera al entrar |
 | B14 | **Más de 100 avisos a la vez** pueden llegar en dos resúmenes | Es improbable con un solo administrador. Está en [notificaciones.md](notificaciones.md) |
 | B16 | **Diferido: `admin_cumplir_sancion` no impide marcar como cumplida una sanción de la propia cuenta** (07b) | Nadie puede crearse una sanción propia (`admin_registrar_sancion` lo rechaza), pero si un administrador sanciona a **otro administrador**, este puede marcarla cumplida él mismo. Con un solo administrador (5b) no ocurre; queda en `audit_log` (`resolve_sanction`) quién la cerró |
+| B17 | **Diferido: 4 kits del catálogo completo no tienen componentes** (contenido solo en la descripción) | La tarjeta dice «0 componentes» y «Agregar» responde «No encontramos ese kit.» (04). Opciones: ocultarlos, archivarlos desde el panel o completarlos en «Kits». Decisión pendiente |
+| B18 | **Diferido: el catálogo muestra los 508 equipos sin paginar** | Medido en jsdom el 15 dic 2026: 491 ms el primer dibujo y unos 190 ms por tecla con todo visible. Las fotos ya cargan diferidas. Medir en un celular real antes de proponer paginación |
 
 ## Cerrado
 
