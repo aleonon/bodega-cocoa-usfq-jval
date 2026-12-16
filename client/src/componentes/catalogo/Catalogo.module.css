@@ -4,8 +4,9 @@
   position: relative;
   aspect-ratio: var(--photo-ratio);
   overflow: hidden;
-  background: var(--color-soft);
+  background: var(--color-gray-50);
   border-radius: var(--radius-product);
+  transition: box-shadow var(--motion-standard) var(--ease-out);
 }
 .foto {
   width: 100%;
@@ -22,35 +23,34 @@
   justify-content: center;
   height: 100%;
   padding: var(--space-4);
-  color: var(--color-graphite);
-  font-size: var(--text-sm);
+  color: var(--color-gray-700);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   text-align: center;
 }
 
-/* Chips de categoría: rectangulares, etiquetas en mayúsculas */
+/* Chips de categoría: píldoras; el seleccionado, negro con ✓ */
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin: 0; padding: 0; list-style: none; }
 .chip {
   display: inline-flex;
   align-items: center;
   min-height: var(--control-min-height);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-black);
-  border-radius: var(--radius-button);
+  /* Contorno gris 500 (5.3:1): el control se distingue del fondo (WCAG 1.4.11). */
+  border: var(--border-width) solid var(--color-gray-500);
+  border-radius: var(--radius-pill);
   background: var(--color-white);
   color: var(--color-black);
   font: inherit;
   font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-medium);
   cursor: pointer;
   transition: background-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
 }
-.chip:hover { background: var(--color-soft); }
-.chip[aria-pressed='true'] { background: var(--color-black); color: var(--color-white); }
+.chip:hover { border-color: var(--color-black); }
+.chip[aria-pressed='true'] { background: var(--color-black); border-color: var(--color-black); color: var(--color-white); }
 /* El chip activo también cambia de forma (marca ✓), no solo de color (DESIGN.md §9) */
 .chip[aria-pressed='true']::before { content: '✓'; margin-right: var(--space-2); }
 
@@ -66,13 +66,14 @@
 /* Cartela: foto protagonista, nombre jerarquizado, datos en una línea y acciones;
    sin caja, separada por espacio negativo. */
 .tarjeta { display: flex; flex-direction: column; gap: var(--space-3); height: 100%; }
+.tarjeta:hover .marco { box-shadow: var(--shadow-hover); }
 @media (prefers-reduced-motion: no-preference) {
   .tarjeta:hover .foto { transform: scale(var(--photo-hover-scale)); }
 }
 .nombre {
   margin-top: var(--space-1);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-card-name);
+  font-weight: var(--weight-semibold);
   line-height: var(--leading-title);
   color: var(--color-black);
   overflow-wrap: anywhere;
@@ -85,26 +86,24 @@
   text-decoration: none;
 }
 .nombre a:hover { text-decoration: underline; text-decoration-color: var(--color-red); }
-/* Datos en una línea pequeña: mayúsculas con tracking, separados por un filete. */
+/* Datos en una línea pequeña de Inter, separados por un filete. */
 .meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1) var(--space-3);
-  color: var(--color-graphite);
+  color: var(--color-gray-500);
   font-size: var(--text-sm);
-  font-weight: var(--weight-semibold);
-  letter-spacing: var(--tracking-label);
-  text-transform: uppercase;
+  font-weight: var(--weight-regular);
 }
-.meta > * + * { padding-inline-start: var(--space-3); border-inline-start: var(--rule-width) solid var(--color-line-strong); }
+.meta > * + * { padding-inline-start: var(--space-3); border-inline-start: var(--rule-width) solid var(--color-gray-200); }
 .acciones {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: auto;
   padding-top: var(--space-3);
-  border-top: var(--rule-width) solid var(--color-line);
+  border-top: var(--rule-width) solid var(--color-gray-200);
 }
 
 /* Línea de disponibilidad mientras se consulta (esqueleto de una línea) */
@@ -118,16 +117,46 @@
 }
 @keyframes pulsoDisponibilidad { 50% { background: var(--color-line); } }
 
-/* Calendario al inicio del catálogo */
-.calendario { display: flex; flex-direction: column; gap: var(--space-4); }
+/* Bloque de disponibilidad: banda de carbón con radio grande, etiquetas blancas,
+   campos blancos y la acción en rojo. Sin beige. No es fijo. El formulario es el de
+   SelectorVentana (Carrito.module.css): aquí solo se adapta dentro de la banda. */
+.calendario {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--color-coal);
+  color: var(--color-white);
+}
+/* Título de sección: Inter 600 */
 .tituloCalendario {
-  font-family: var(--font-display);
-  font-weight: var(--weight-regular);
-  font-size: var(--text-xl);
+  font-family: var(--font-body);
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-section);
   line-height: var(--leading-title);
-  letter-spacing: var(--tracking-title);
-  text-transform: uppercase;
-  color: var(--color-black);
+  color: var(--color-white);
+}
+.calendario form { padding: 0; border: 0; background: transparent; }
+.calendario legend,
+.calendario label { color: var(--color-white); }
+.calendario fieldset p { color: var(--color-gray-200); }
+/* «Consultar disponibilidad»: única acción roja de esta pantalla (en el Carrito sigue
+   siendo secundaria; allí el acento es «Enviar solicitud»). */
+.calendario button[type='submit']:not(:disabled) {
+  background: var(--color-red);
+  border-color: var(--color-red);
+  color: var(--color-white);
+}
+.calendario button[type='submit']:hover:not(:disabled) { background: var(--color-red-deep); border-color: var(--color-red-deep); }
+/* Errores dentro de la banda: texto de error sobre su fondo claro (no rojo de marca). */
+.calendario fieldset [role='alert'],
+.calendario > p[role='alert'] {
+  align-self: flex-start;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  background: var(--color-error-bg);
+  color: var(--color-error);
 }
 .avisoCalendario {
   display: flex;
@@ -135,10 +164,9 @@
   align-items: center;
   gap: var(--space-3) var(--space-4);
   padding: var(--space-4) var(--space-5);
-  border-inline-start: var(--rule-strong) solid var(--color-info);
   border-radius: var(--radius-control);
   color: var(--color-info);
   background: var(--color-info-bg);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-medium);
 }
 .errorRango { color: var(--color-error); font-size: var(--text-sm); font-weight: var(--weight-semibold); }

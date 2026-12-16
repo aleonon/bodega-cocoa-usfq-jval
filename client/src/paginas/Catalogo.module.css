@@ -1,54 +1,85 @@
 .pagina { display: flex; flex-direction: column; gap: var(--space-7); }
-/* Cabecera de sección: titular compacto y una línea gruesa que la cierra. */
-.cabecera {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding-bottom: var(--space-5);
-  border-bottom: var(--rule-strong) solid var(--color-black);
-}
+
+/* Cabecera de página: titular y bajada, sin cajas. */
+.cabecera { position: relative; isolation: isolate; display: flex; flex-direction: column; gap: var(--space-4); }
+/* Título de página: Archivo Black (≥ 28 px), mayúsculas, con línea roja de 2 px debajo. */
 .titulo {
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-title);
-  line-height: var(--leading-title);
+  line-height: var(--leading-display);
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
   color: var(--color-black);
   overflow-wrap: anywhere;
 }
+.titulo::after {
+  content: '';
+  display: block;
+  inline-size: var(--accent-bar);
+  block-size: var(--rule-strong);
+  margin-top: var(--space-3);
+  background: var(--color-red);
+}
+/* Título de sección: Inter 600 en todos los tamaños. */
 .subtitulo {
-  font-family: var(--font-display);
-  font-weight: var(--weight-regular);
+  font-family: var(--font-body);
+  font-weight: var(--weight-semibold);
   font-size: var(--text-section);
   line-height: var(--leading-title);
-  letter-spacing: var(--tracking-title);
-  text-transform: uppercase;
   color: var(--color-black);
 }
-.bajada { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-graphite); max-width: var(--reading-max); }
+.bajada { font-family: var(--font-body); font-size: var(--text-subtitle); color: var(--color-gray-700); max-width: var(--reading-max); }
 
-.panel { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-5); }
+/* Franja del catálogo con catalogo.jpg (solo en el catálogo: su cabecera va seguida
+   del bloque de disponibilidad). La foto (657 px) no se estira: va a la derecha a su
+   altura, con el borde izquierdo suavizado, sobre carbón y bajo una capa negra sólida. */
+.cabecera:has(+ [aria-labelledby='titulo-calendario']) {
+  justify-content: flex-end;
+  min-height: var(--strip-height);
+  padding: var(--space-6);
+  overflow: hidden;
+  border-radius: var(--radius-panel);
+  background: var(--color-coal);
+}
+.cabecera:has(+ [aria-labelledby='titulo-calendario'])::before,
+.cabecera:has(+ [aria-labelledby='titulo-calendario'])::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+}
+.cabecera:has(+ [aria-labelledby='titulo-calendario'])::before {
+  z-index: -2;
+  inset-inline-end: 0;
+  inline-size: var(--strip-photo-width);
+  background: url('../assets/fondos/catalogo.jpg') right center / auto 100% no-repeat;
+  -webkit-mask-image: linear-gradient(to right, transparent, var(--color-black) var(--strip-fade));
+  mask-image: linear-gradient(to right, transparent, var(--color-black) var(--strip-fade));
+}
+.cabecera:has(+ [aria-labelledby='titulo-calendario'])::after { z-index: -1; inset-inline: 0; background: var(--overlay-strip); }
+.cabecera:has(+ [aria-labelledby='titulo-calendario']) .titulo,
+.cabecera:has(+ [aria-labelledby='titulo-calendario']) .bajada { color: var(--color-white); }
 
-/* Buscador fijo bajo la navegación al hacer scroll (CA-6.5). Fondo opaco: el texto
-   de las tarjetas no se lee a través de él. Queda por debajo de la navegación. */
+.panel { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-2); }
+
+/* Banda de búsqueda en carbón. NO es fija (RC2-06: CA-6.5 cambiado el 15 dic 2026).
+   El atributo data-buscador-fijo del marcado se conserva solo porque lo comprueba
+   catalogo-secciones.test.tsx; ya no tiene ningún efecto visual. */
 .barraBuscador {
-  position: sticky;
-  top: var(--sticky-top);
-  z-index: calc(var(--z-nav) - 1);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  margin-inline: calc(var(--space-2) * -1);
-  padding: var(--space-2);
-  background: var(--color-white);
-  border-bottom: var(--rule-width) solid var(--color-line);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-panel);
+  background: var(--color-coal);
 }
 .barraBuscador .campo { max-width: var(--search-max); }
+.barraBuscador .etiqueta { color: var(--color-white); }
 
+/* Etiqueta: 12 px, mayúsculas con tracking, Inter 600 */
 .etiqueta {
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
   color: var(--color-black);
@@ -57,24 +88,22 @@
 .entrada {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--control-min-height);
+  min-height: var(--button-min-height);
   padding: var(--space-2) var(--space-4);
-  border: var(--border-width) solid var(--color-black);
+  border: var(--border-width) solid var(--color-gray-200);
   border-radius: var(--radius-control);
   font: inherit;
   color: var(--color-coal);
   background: var(--color-white);
-  transition: box-shadow var(--motion-fast) var(--ease-out);
 }
-.entrada:hover { box-shadow: inset 0 0 0 var(--border-width) var(--color-black); }
 .entrada::placeholder { color: var(--color-muted); }
-.resultado { color: var(--color-graphite); font-size: var(--text-sm); }
+.resultado { color: var(--color-gray-500); font-size: var(--text-sm); }
 
 .seccion { display: flex; flex-direction: column; gap: var(--space-5); }
 
 /* Fichas */
 .migas {
-  font-size: var(--text-sm);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
@@ -109,9 +138,9 @@
   padding-block: var(--space-4);
   border-block: var(--rule-width) solid var(--color-line);
 }
-.datos dt { color: var(--color-graphite); font-size: var(--text-sm); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); text-transform: uppercase; }
-.datos dd { margin: 0; font-weight: var(--weight-semibold); }
-.componentes { margin: 0; padding: 0; list-style: none; border-top: var(--rule-strong) solid var(--color-black); }
+.datos dt { color: var(--color-gray-500); font-size: var(--text-label); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-label); text-transform: uppercase; }
+.datos dd { margin: 0; font-weight: var(--weight-medium); }
+.componentes { margin: 0; padding: 0; list-style: none; border-top: var(--rule-width) solid var(--color-gray-200); }
 .componentes li {
   display: flex;
   justify-content: space-between;
@@ -119,5 +148,5 @@
   padding-block: var(--space-3);
   border-bottom: var(--border-width) solid var(--color-line);
 }
-.cantidad { font-weight: var(--weight-bold); white-space: nowrap; }
+.cantidad { font-weight: var(--weight-semibold); white-space: nowrap; }
 .accionesFicha { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-3); }

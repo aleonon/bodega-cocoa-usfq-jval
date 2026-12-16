@@ -8,5 +8,5 @@
   border: var(--border-width) solid var(--color-line);
   border-radius: var(--radius-card);
 }
-.titulo { font-family: var(--font-body); font-size: var(--text-lg); font-weight: var(--weight-bold); }
+.titulo { font-family: var(--font-body); font-size: var(--text-lg); font-weight: var(--weight-semibold); }
 .descripcion { color: var(--color-muted); }

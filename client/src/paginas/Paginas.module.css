@@ -7,7 +7,7 @@
   letter-spacing: var(--tracking-title);
   text-transform: uppercase;
 }
-.proximamente { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-graphite); }
+.proximamente { font-family: var(--font-body); font-size: var(--text-lg); color: var(--color-gray-700); }
 .descripcion { color: var(--color-muted); }
 .acciones { margin-top: var(--space-5); }
 .pantallaError {

@@ -10,7 +10,7 @@
 .error { color: var(--color-error); background: var(--color-error-bg); }
 .neutro { color: var(--color-neutral); background: var(--color-neutral-bg); }
 .exito { color: var(--color-success); background: var(--color-success-bg); }
-.titulo { font-size: var(--text-xl); font-weight: var(--weight-bold); color: inherit; }
+.titulo { font-size: var(--text-xl); font-weight: var(--weight-semibold); color: inherit; }
 .motivo { font-weight: var(--weight-semibold); }
 .acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
 
