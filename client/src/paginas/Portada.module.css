@@ -1,29 +1,62 @@
-/* Portada (dirección de arte v2): FRAME tipográfico + trío de fotos con leyenda.
-   Solo tokens. El orden visual sigue el del documento. */
-.pagina { display: flex; flex-direction: column; gap: var(--space-9); }
-
-.presentacion {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-5);
+/* Portada (v3): héroe a ancho completo con portada.jpg, muestra sin caja y banda roja
+   con banda.jpg. Las fotos son decorativas: solo CSS (pseudo-elementos). Solo tokens. */
+.pagina {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-9);
+  /* La banda (foto en multiply) solo se mezcla con su rojo, no con la página. */
+  isolation: isolate;
 }
 
-/* FRAME: una palabra de gran escala, compacta, en mayúsculas. */
+/* ---------- Héroe ---------- */
+.presentacion {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: var(--space-5);
+  min-height: var(--hero-min-height);
+  /* Arranca pegado a la navegación: anula el relleno superior de <main>. */
+  margin-top: calc(var(--space-7) * -1);
+  padding-block: var(--space-8);
+  color: var(--color-white);
+}
+/* Foto a ancho completo (fuera del contenedor). La disposición recorta con overflow-x: clip. */
+.presentacion::before,
+.presentacion::after {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(50% - 50vw);
+}
+.presentacion::before {
+  z-index: -2;
+  background: var(--color-coal) url('../assets/fondos/portada.jpg') var(--hero-position) / cover no-repeat;
+}
+/* Capa negra sólida (sin degradado): el blanco de la foto queda a ≥ 5.7:1 con texto blanco. */
+.presentacion::after { z-index: -1; background: var(--overlay-photo); }
+
 .titulo {
-  padding-bottom: var(--space-5);
-  border-bottom: var(--rule-width) solid var(--color-black);
   font-family: var(--font-display);
   font-weight: var(--weight-regular);
   font-size: var(--text-hero);
-  line-height: var(--leading-tight);
-  letter-spacing: var(--tracking-display);
+  line-height: var(--leading-display);
+  letter-spacing: var(--tracking-title);
   text-transform: uppercase;
-  color: var(--color-black);
+  color: var(--color-white);
 }
-/* La única palabra en serif: cursiva, en minúsculas tal como está escrita. */
+/* Línea roja bajo el titular (gráfico decorativo) */
+.titulo::after {
+  content: '';
+  display: block;
+  inline-size: var(--accent-bar);
+  block-size: var(--rule-strong);
+  margin-top: var(--space-4);
+  background: var(--color-red);
+}
+/* La única palabra en serif: cursiva, al tamaño del titular (≥ 28 px). Sobre la foto, blanca. */
 .serif {
-  display: inline-block;
-  margin-inline-end: var(--space-2);
   font-family: var(--font-editorial);
   font-style: italic;
   font-weight: var(--weight-regular);
@@ -32,94 +65,116 @@
   text-transform: none;
 }
 
-/* Lema como etiqueta en mayúsculas con barra roja (gráfico, no texto). */
+/* Lema como etiqueta en mayúsculas, con barra roja (gráfico, no texto). */
 .lema {
   display: flex;
   align-items: center;
   gap: var(--space-3);
   font-family: var(--font-body);
-  font-size: var(--text-sm);
-  font-weight: var(--weight-bold);
+  font-size: var(--text-label);
+  font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--color-black);
+  color: var(--color-white);
 }
 .lema::before {
   content: '';
   flex: none;
-  inline-size: var(--accent-bar);
+  inline-size: var(--space-5);
   block-size: var(--rule-strong);
   background: var(--color-red);
 }
-.texto { max-width: var(--reading-max); font-size: var(--text-lg); line-height: var(--leading-body); color: var(--color-coal); }
-.acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.texto { max-width: var(--reading-max); font-size: var(--text-base); line-height: var(--leading-body); color: var(--color-white); }
+.acciones { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-2); }
+/* «Iniciar sesión» (secundario) sobre la foto: borde y texto blancos. */
+.acciones > a + a { color: var(--color-white); border-color: var(--color-white); }
+.acciones > a + a:hover:not(:disabled) { background: var(--color-white); color: var(--color-black); }
 
-/* Escritorio: el lema a la izquierda; el texto y las acciones a la derecha, en
-   el mismo orden en que se leen (64em = --breakpoint-nav). */
+/* Escritorio: el texto ocupa la zona tranquila de la foto (pared blanca, a la izquierda). */
 @media (min-width: 64em) {
+  .presentacion::before { background-position: var(--hero-position-wide); }
   .presentacion { grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-5); }
-  .titulo { grid-column: 1 / -1; }
-  .lema { grid-column: 1 / 5; align-self: start; padding-top: var(--space-2); }
-  .texto { grid-column: 5 / 12; }
-  .acciones { grid-column: 5 / 12; }
+  .titulo { grid-column: 1 / 9; }
+  .lema, .texto, .acciones { grid-column: 1 / 7; }
 }
 
-/* Muestra: sin caja; una línea gruesa abre la sección. */
-.muestra {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-6);
-  padding-top: var(--space-4);
-  border-top: var(--rule-strong) solid var(--color-black);
-}
+/* ---------- Muestra: trío sin caja, con leyenda y divisores finos ---------- */
+.muestra { display: flex; flex-direction: column; gap: var(--space-6); }
 .subtitulo {
-  font-family: var(--font-display);
-  font-weight: var(--weight-regular);
+  font-family: var(--font-body);
+  font-weight: var(--weight-semibold);
   font-size: var(--text-section);
   line-height: var(--leading-title);
-  letter-spacing: var(--tracking-title);
-  text-transform: uppercase;
   color: var(--color-black);
 }
 .rejilla {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-7) var(--space-5);
+  gap: var(--space-6) var(--space-5);
   margin: 0;
   padding: 0;
   list-style: none;
 }
-/* 48em = --breakpoint-md; 64em = --breakpoint-nav: trío de fotos. */
+.rejilla > li { padding-top: var(--space-4); border-top: var(--rule-width) solid var(--color-gray-200); }
+/* 48em = --breakpoint-md; 64em = --breakpoint-nav: trío. */
 @media (min-width: 48em) { .rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (min-width: 64em) { .rejilla { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 
-/* Foto con leyenda: sin caja, la foto manda. */
 .tarjeta {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
+  gap: var(--space-1);
   height: 100%;
+  border-radius: var(--radius-card);
   text-decoration: none;
   color: var(--color-coal);
 }
+.tarjeta > :first-child { transition: box-shadow var(--motion-standard) var(--ease-out); }
+.tarjeta:hover > :first-child { box-shadow: var(--shadow-hover); }
 .tarjeta img { transition: transform var(--motion-standard) var(--ease-out); }
 @media (prefers-reduced-motion: no-preference) {
   .tarjeta:hover img { transform: scale(var(--photo-hover-scale)); }
 }
 .tarjeta:hover .nombre { text-decoration: underline; text-decoration-color: var(--color-red); }
 .nombre {
-  margin-top: var(--space-2);
-  font-size: var(--text-lg);
-  font-weight: var(--weight-bold);
+  margin-top: var(--space-3);
+  font-size: var(--text-card-name);
+  font-weight: var(--weight-semibold);
   color: var(--color-black);
   line-height: var(--leading-title);
   text-decoration-thickness: var(--rule-width);
   text-underline-offset: var(--underline-offset);
 }
 .categoria {
-  font-size: var(--text-sm);
+  font-size: var(--text-label);
   font-weight: var(--weight-semibold);
   letter-spacing: var(--tracking-label);
   text-transform: uppercase;
-  color: var(--color-graphite);
+  color: var(--color-gray-500);
+}
+
+/* ---------- Banda roja con banda.jpg (decorativa, sin texto ni marcado) ----------
+   ::before es el rojo sólido; ::after, la foto en multiply encima (los blancos se
+   vuelven rojos y los negros se mantienen). Ambos van al final con `order`. */
+.pagina::before,
+.pagina::after {
+  content: '';
+  order: 1;
+  block-size: var(--band-height);
+  margin-inline: calc(50% - 50vw);
+}
+.pagina::before { background: var(--color-red); }
+.pagina::after {
+  order: 2;
+  /* Se superpone exactamente al rojo (alto + el gap de la columna). */
+  margin-top: calc((var(--band-height) + var(--space-9)) * -1);
+  margin-bottom: calc(var(--space-9) * -1);
+  background: url('../assets/fondos/banda.jpg') var(--band-position) / cover no-repeat;
+  mix-blend-mode: multiply;
+  /* Iguala el gris claro del estudio para que el rojo quede parejo (sin bordes grises). */
+  filter: contrast(1.15) brightness(1.08);
+}
+/* Escritorio: rojo sólido a la izquierda (~40 %) y la foto a la derecha. */
+@media (min-width: 48em) {
+  .pagina::after { margin-inline-start: calc(50% - 50vw + var(--band-photo-start)); }
 }
