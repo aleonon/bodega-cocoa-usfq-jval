@@ -315,8 +315,8 @@ Los ids del completo **no coinciden** con los del demo (0 de 30 productos, 0 de 
 
 ### Orden
 
-1. **Fotos (tú):** sube las fotos reducidas al bucket público `catalogo`, sueltas, sin subcarpeta.
-2. **Generar (en la terminal, desde la raíz del repo):** `node scripts/catalogo-completo/generar.mjs`. Lee `datos-profesor/catalogo_completo_estudiantes/catalogo.sql` y escribe `supabase/sql/08a_limpiar_pruebas.local.sql` y `supabase/sql/08_catalogo_completo.local.sql`. Si el archivo trae una sentencia que no reconoce o los conteos no cuadran, no genera nada y dice por qué.
+1. **Fotos (tú):** sube al bucket público `catalogo` los 246 archivos de `datos-profesor/catalogo_completo_estudiantes/fotos/` (los puedes reducir de peso, pero **con el mismo nombre de archivo**), sueltos, sin subcarpeta. Las URL se arman con ese nombre.
+2. **Generar (en la terminal, desde la raíz del repo):** `node scripts/catalogo-completo/generar.mjs`. Lee `datos-profesor/catalogo_completo_estudiantes/catalogo.sql` y escribe `supabase/sql/08a_limpiar_pruebas.local.sql` y `supabase/sql/08_catalogo_completo.local.sql`. Solo copia INSERT con datos simples (números, textos, `null`, `true`/`false`) y el UPDATE y los `setval` con su texto exacto. Si el archivo trae cualquier otra cosa o los conteos no cuadran, no genera nada, borra los 08/08a de una corrida anterior y dice por qué. Antes de pegar, revisa la línea «Fuente:» del 08.
 3. **URL:** en el 08, en la línea ⚙️, cambia `https://TU-PROYECTO.supabase.co` por tu Project URL (Project Settings → API). Es pública; sin `/rest/v1`.
 4. **SQL Editor → 08a** (completo, **Run**). Borra completas `stock_reservations`, `asset_reservations`, `request_items`, `requests`, `cart_items`, `carts` y `kit_archive`, y avisa cuántas filas borró de cada una.
 5. **SQL Editor → 08** (completo, **Run**; pesa unos 370 KB). Si Supabase avisa de operaciones destructivas, es por los `delete` de las 7 tablas del catálogo. El 08 se detiene sin cambiar nada si:
@@ -330,6 +330,10 @@ Los ids del completo **no coinciden** con los del demo (0 de 30 productos, 0 de 
 
 **No hay que volver a pegar** 02 ni ningún otro script: las tablas no se recrean.
 
+Si el SQL Editor muestra «current transaction is aborted» después de un error, ejecuta `rollback;` y vuelve a correr el script.
+
+**Ids reutilizados:** los ids del demo pasan a ser otros equipos y kits. El `audit_log` (por ejemplo, «kit 1 archivado») y los avisos ya escritos en `email_outbox` siguen nombrando los ids viejos. Son historia: no se corrigen. Si quedaron avisos de solicitudes `pendiente` de envío, revísalos con `select id, kind, status from email_outbox where status = 'pendiente' and kind like 'request_%';` antes de correr el envío de correos.
+
 ### Cómo sé que funcionó
 
 | Consulta | Resultado esperado |
@@ -340,6 +344,7 @@ Los ids del completo **no coinciden** con los del demo (0 de 30 productos, 0 de 
 | `select has_column_privilege('anon', 'public.assets', 'cost_price', 'select');` | `false` |
 | `select conname from pg_constraint where confrelid = 'public.products'::regclass and conrelid not in ('public.assets'::regclass, 'public.stock_items'::regclass, 'public.product_images'::regclass, 'public.kit_items'::regclass) order by 1;` | `cart_items_product_id_fkey`, `request_items_product_id_fkey` |
 | `select url from product_images limit 1;` | Empieza con tu Project URL; ábrela en el navegador y debe verse la foto |
+| `select count(*) from (select storage_path p from product_images union select image_path from kits where image_path is not null) f where not exists (select 1 from storage.objects o where o.bucket_id = 'catalogo' and o.name = f.p);` | `0` (ninguna foto falta en el bucket) |
 
 ### Marcha atrás (volver al demo)
 
