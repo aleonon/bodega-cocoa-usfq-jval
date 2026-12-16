@@ -188,7 +188,7 @@ begin
 
   insert into public.audit_log (actor_id, action, target_table, target_id, details)
   values (v_actor, 'register_sanction', 'profiles', p_id::text,
-          jsonb_build_object('sanction_id', v_nuevo, 'tipo', p_tipo, 'monto_usd', p_monto));
+          jsonb_build_object('sanction_id', v_nuevo, 'tipo', p_tipo, 'monto_usd', p_monto::numeric(10, 2)));
   return v_nuevo;
 end;
 $$;
