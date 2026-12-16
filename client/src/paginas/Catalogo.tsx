@@ -120,18 +120,23 @@ export function Catalogo() {
         <p className={estilos.bajada}>Encuentra el equipo para tu próximo proyecto.</p>
       </header>
 
-      <CalendarioCatalogo
-        key={`${desde ?? ''}|${hasta ?? ''}`}
-        horario={horario.estado.tipo === 'listo' ? { tipo: 'listo', datos: horario.estado.datos }
-          : horario.estado.tipo === 'error' ? { tipo: 'error', reintentar: horario.reintentar } : { tipo: 'cargando' }}
-        desde={desde}
-        hasta={hasta}
-        errorUrl={errorUrl}
-        ahora={ahora}
-        estado={disp.estado}
-        reintentar={disp.reintentar}
-        alElegir={(d, h) => fijarVarios({ desde: d, hasta: h })}
-      />
+      {/* Desplegable nativo (ronda 2B): cerrado al inicio; abierto si la URL ya trae una
+          ventana de fechas (aplicada o con error). Al cerrarlo el selector sigue montado. */}
+      <details className={estilos.desplegable} open={Boolean(desde || hasta)}>
+        <summary className={estilos.resumen}>Disponibilidad por fechas</summary>
+        <CalendarioCatalogo
+          key={`${desde ?? ''}|${hasta ?? ''}`}
+          horario={horario.estado.tipo === 'listo' ? { tipo: 'listo', datos: horario.estado.datos }
+            : horario.estado.tipo === 'error' ? { tipo: 'error', reintentar: horario.reintentar } : { tipo: 'cargando' }}
+          desde={desde}
+          hasta={hasta}
+          errorUrl={errorUrl}
+          ahora={ahora}
+          estado={disp.estado}
+          reintentar={disp.reintentar}
+          alElegir={(d, h) => fijarVarios({ desde: d, hasta: h })}
+        />
+      </details>
 
       <Pestanas<Seccion>
         etiqueta="Secciones del catálogo"

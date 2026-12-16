@@ -32,9 +32,9 @@
 .bajada { font-family: var(--font-body); font-size: var(--text-subtitle); color: var(--color-gray-700); max-width: var(--reading-max); }
 
 /* Franja del catálogo con catalogo.jpg (solo en el catálogo: su cabecera va seguida
-   del bloque de disponibilidad). La foto (657 px) no se estira: va a la derecha a su
+   del desplegable de disponibilidad). La foto (657 px) no se estira: va a la derecha a su
    altura, con el borde izquierdo suavizado, sobre carbón y bajo una capa negra sólida. */
-.cabecera:has(+ [aria-labelledby='titulo-calendario']) {
+.cabecera:has(+ .desplegable) {
   justify-content: flex-end;
   min-height: var(--strip-height);
   padding: var(--space-6);
@@ -42,13 +42,13 @@
   border-radius: var(--radius-panel);
   background: var(--color-coal);
 }
-.cabecera:has(+ [aria-labelledby='titulo-calendario'])::before,
-.cabecera:has(+ [aria-labelledby='titulo-calendario'])::after {
+.cabecera:has(+ .desplegable)::before,
+.cabecera:has(+ .desplegable)::after {
   content: '';
   position: absolute;
   inset-block: 0;
 }
-.cabecera:has(+ [aria-labelledby='titulo-calendario'])::before {
+.cabecera:has(+ .desplegable)::before {
   z-index: -2;
   inset-inline-end: 0;
   inline-size: var(--strip-photo-width);
@@ -56,9 +56,58 @@
   -webkit-mask-image: linear-gradient(to right, transparent, var(--color-black) var(--strip-fade));
   mask-image: linear-gradient(to right, transparent, var(--color-black) var(--strip-fade));
 }
-.cabecera:has(+ [aria-labelledby='titulo-calendario'])::after { z-index: -1; inset-inline: 0; background: var(--overlay-strip); }
-.cabecera:has(+ [aria-labelledby='titulo-calendario']) .titulo,
-.cabecera:has(+ [aria-labelledby='titulo-calendario']) .bajada { color: var(--color-white); }
+.cabecera:has(+ .desplegable)::after { z-index: -1; inset-inline: 0; background: var(--overlay-strip); }
+.cabecera:has(+ .desplegable) .titulo,
+.cabecera:has(+ .desplegable) .bajada { color: var(--color-white); }
+
+/* Desplegable de disponibilidad (2B): <details> nativo dentro de la banda de carbón.
+   Cerrado muestra una fila con chevron; abierto, el selector completo en la banda. */
+.desplegable {
+  border-radius: var(--radius-panel);
+  background: var(--color-coal);
+  color: var(--color-white);
+}
+.resumen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  min-height: var(--control-min-height);
+  padding: var(--space-5) var(--space-6);
+  border-radius: var(--radius-panel);
+  list-style: none;
+  font-size: var(--text-section);
+  font-weight: var(--weight-semibold);
+  line-height: var(--leading-title);
+  cursor: pointer;
+}
+.resumen::-webkit-details-marker { display: none; }
+/* Chevron con bordes (sin imagen): hacia abajo cerrado, hacia arriba abierto. */
+.resumen::after {
+  content: '';
+  flex: none;
+  inline-size: var(--chevron-size);
+  block-size: var(--chevron-size);
+  margin-inline-end: var(--space-1);
+  border-right: var(--rule-strong) solid currentColor;
+  border-bottom: var(--rule-strong) solid currentColor;
+  transform: translateY(calc(var(--chevron-size) / -4)) rotate(45deg);
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+.desplegable[open] > .resumen::after { transform: translateY(calc(var(--chevron-size) / 4)) rotate(-135deg); }
+.resumen:hover { color: var(--color-gray-200); }
+/* Dentro del desplegable, el bloque ya no es una banda aparte. Su título repite el del
+   resumen: se oculta a la vista, pero sigue nombrando la región para lectores de pantalla. */
+.desplegable > section { padding: 0 var(--space-6) var(--space-6); border-radius: 0; background: transparent; }
+.desplegable > section > h2 {
+  position: absolute;
+  width: var(--border-width);
+  height: var(--border-width);
+  margin: calc(var(--border-width) * -1);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 .panel { display: flex; flex-direction: column; gap: var(--space-5); padding-top: var(--space-2); }
 
