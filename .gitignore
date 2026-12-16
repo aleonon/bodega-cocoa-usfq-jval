@@ -22,3 +22,5 @@ supabase/sql/*.local.sql
 
 # Moodboard de referencia del rediseño visual: no se publica
 docs/diseno-referencias/
+
+datos-profesor/

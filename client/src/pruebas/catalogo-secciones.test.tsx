@@ -137,3 +137,32 @@ describe('CA-6.5 · buscador fijo y lista', () => {
     // jsdom no aplica sticky ni mide: la posición real se mide con scripts/revision-visual/medir.mjs.
   });
 });
+
+describe('catálogo completo · datos incompletos del profesor', () => {
+  it('equipos sin categoría ni foto y kits sin componentes se muestran sin romper filtros ni textos', async () => {
+    const usuario = userEvent.setup();
+    vi.mocked(api.listarProductos).mockResolvedValue([
+      ...PRODUCTOS,
+      { id: 40, nombre: 'Pinzas grandes', slug: 'pinzas', categoria: null, marca: null, imagenUrl: null, unidades: 4 },
+    ]);
+    vi.mocked(api.listarKits).mockResolvedValue([...KITS, kit(3, 'KIT minor de Foto #1', [])]);
+    abrir();
+    await screen.findByText('3 equipos');
+    const pinzas = screen.getAllByRole('article').find((a) => within(a).queryByText('Pinzas grandes'))!;
+    expect(within(pinzas).getByRole('img', { name: 'Fotografía pendiente de Pinzas grandes' })).toBeInTheDocument();
+    expect(pinzas).not.toHaveTextContent(/null|undefined/);
+
+    await usuario.click(screen.getByRole('button', { name: 'Cámaras' }));
+    expect(await screen.findByText('1 equipo')).toBeInTheDocument();
+    expect(titulos()).toEqual(['Sony FX3']);
+    await usuario.click(screen.getByRole('button', { name: 'Todas' }));
+    await usuario.type(screen.getByRole('searchbox'), 'pinzas');
+    expect(await screen.findByText('1 equipo')).toBeInTheDocument();
+
+    await usuario.clear(screen.getByRole('searchbox'));
+    await usuario.click(screen.getByRole('tab', { name: /^Kits/ }));
+    expect(await screen.findByText('3 kits')).toBeInTheDocument();
+    const vacio = screen.getAllByRole('article').find((a) => within(a).queryByText('KIT minor de Foto #1'))!;
+    expect(vacio).toHaveTextContent('0 componentes');
+  });
+});

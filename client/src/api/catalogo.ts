@@ -118,19 +118,27 @@ export async function obtenerProducto(slug: string): Promise<DetalleProducto | n
   };
 }
 
-const aKit = (f: FilaKit, slugs: Map<number, string> = new Map()): Kit => ({
-  id: f.id,
-  nombre: f.name,
-  slug: f.slug,
-  descripcion: f.description,
-  imagenUrl: f.image_url,
-  componentes: (f.items ?? []).map((i) => ({
-    productoId: i.product_id,
-    nombre: i.product,
-    cantidad: i.quantity,
-    slug: slugs.get(i.product_id) ?? null,
-  })),
-});
+// En el catálogo completo un kit puede traer el mismo producto en varias filas (una por
+// unidad concreta, asset_id). Se suman en una sola línea, como hacen submit_request (04)
+// y la lista del panel (07c). Así no se repiten líneas ni claves de React.
+const aKit = (f: FilaKit, slugs: Map<number, string> = new Map()): Kit => {
+  const porProducto = new Map<number, Kit['componentes'][number]>();
+  for (const i of f.items ?? []) {
+    const previo = porProducto.get(i.product_id);
+    if (previo) previo.cantidad += i.quantity;
+    else porProducto.set(i.product_id, {
+      productoId: i.product_id, nombre: i.product, cantidad: i.quantity, slug: slugs.get(i.product_id) ?? null,
+    });
+  }
+  return {
+    id: f.id,
+    nombre: f.name,
+    slug: f.slug,
+    descripcion: f.description,
+    imagenUrl: f.image_url,
+    componentes: [...porProducto.values()],
+  };
+};
 
 export async function listarKits(): Promise<Kit[]> {
   const filas = comprobar<FilaKit[]>(await supabase.from('v_kits').select(COLUMNAS_KIT).order('name'));

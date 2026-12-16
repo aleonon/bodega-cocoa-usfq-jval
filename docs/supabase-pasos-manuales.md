@@ -307,6 +307,52 @@ Archivar un kit lo quita de los carritos que lo tenían (el carrito no reserva).
 | `select tgname from pg_trigger where tgrelid = 'public.cart_items'::regclass and tgname = 'cocoa_kit_archivado';` | 1 fila |
 | `select has_function_privilege('anon', 'public.admin_guardar_kit(bigint, text, text, jsonb)', 'execute');` | `false` |
 
+## Catálogo completo del profesor
+
+El ZIP del catálogo completo trae un `catalogo.sql` que **no se pega tal cual**: hace `drop table … cascade`, renumera los ids y recrea las políticas «lectura publica». Eso volvería a exponer `cost_price` y borraría las llaves foráneas de 04 y 07c. En su lugar, un generador arma dos scripts que **reemplazan solo los datos** y conservan nuestro esquema, políticas, vistas y permisos. Los dos quedan fuera de git (`*.local.sql`).
+
+Los ids del completo **no coinciden** con los del demo (0 de 30 productos, 0 de 100 unidades), así que es un reemplazo completo. Se pierden **todas** las solicitudes y carritos de prueba. No se pierden cuentas, perfiles, `audit_log`, correos, calificaciones ni sanciones.
+
+### Orden
+
+1. **Fotos (tú):** sube al bucket público `catalogo` los 246 archivos de `datos-profesor/catalogo_completo_estudiantes/fotos/` (los puedes reducir de peso, pero **con el mismo nombre de archivo**), sueltos, sin subcarpeta. Las URL se arman con ese nombre.
+2. **Generar (en la terminal, desde la raíz del repo):** `node scripts/catalogo-completo/generar.mjs`. Lee `datos-profesor/catalogo_completo_estudiantes/catalogo.sql` y escribe `supabase/sql/08a_limpiar_pruebas.local.sql` y `supabase/sql/08_catalogo_completo.local.sql`. Solo copia INSERT con datos simples (números, textos, `null`, `true`/`false`) y el UPDATE y los `setval` con su texto exacto. Si el archivo trae cualquier otra cosa o los conteos no cuadran, no genera nada, borra los 08/08a de una corrida anterior y dice por qué. Antes de pegar, revisa la línea «Fuente:» del 08.
+3. **URL:** en el 08, en la línea ⚙️, cambia `https://TU-PROYECTO.supabase.co` por tu Project URL (Project Settings → API). Es pública; sin `/rest/v1`.
+4. **SQL Editor → 08a** (completo, **Run**). Borra completas `stock_reservations`, `asset_reservations`, `request_items`, `requests`, `cart_items`, `carts` y `kit_archive`, y avisa cuántas filas borró de cada una.
+5. **SQL Editor → 08** (completo, **Run**; pesa unos 370 KB). Si Supabase avisa de operaciones destructivas, es por los `delete` de las 7 tablas del catálogo. El 08 se detiene sin cambiar nada si:
+   - falta la cadena (04 y 07c);
+   - no pusiste la URL;
+   - quedan datos de prueba (corre el 08a primero);
+   - al final no hay 508 productos, 965 unidades, 179 lotes, 81 kits, 578 componentes, 17 categorías y 228 fotos;
+   - cambió alguna política, llave, disparador, permiso o RLS del catálogo;
+   - anon puede leer `cost_price`, `serial_number` o `notes`;
+   - `v_catalogo` o `v_kits` cambiaron de columnas.
+
+**No hay que volver a pegar** 02 ni ningún otro script: las tablas no se recrean.
+
+Si el SQL Editor muestra «current transaction is aborted» después de un error, ejecuta `rollback;` y vuelve a correr el script.
+
+**Ids reutilizados:** los ids del demo pasan a ser otros equipos y kits. El `audit_log` (por ejemplo, «kit 1 archivado») y los avisos ya escritos en `email_outbox` siguen nombrando los ids viejos. Son historia: no se corrigen. Si quedaron avisos de solicitudes `pendiente` de envío, revísalos con `select id, kind, status from email_outbox where status = 'pendiente' and kind like 'request_%';` antes de correr el envío de correos.
+
+### Cómo sé que funcionó
+
+| Consulta | Resultado esperado |
+| --- | --- |
+| `select (select count(*) from products) p, (select count(*) from assets) a, (select count(*) from kits) k;` | `508`, `965`, `81` |
+| `select count(*) filter (where category is null), count(*) filter (where image_url is null) from v_catalogo;` | `289`, `298` (así viene del profesor) |
+| `select count(*) from pg_policies where schemaname = 'public' and policyname in ('lectura publica', 'kits: ocultar archivados');` | `8` |
+| `select has_column_privilege('anon', 'public.assets', 'cost_price', 'select');` | `false` |
+| `select conname from pg_constraint where confrelid = 'public.products'::regclass and conrelid not in ('public.assets'::regclass, 'public.stock_items'::regclass, 'public.product_images'::regclass, 'public.kit_items'::regclass) order by 1;` | `cart_items_product_id_fkey`, `request_items_product_id_fkey` |
+| `select url from product_images limit 1;` | Empieza con tu Project URL; ábrela en el navegador y debe verse la foto |
+| `select count(*) from (select storage_path p from product_images union select image_path from kits where image_path is not null) f where not exists (select 1 from storage.objects o where o.bucket_id = 'catalogo' and o.name = f.p);` | `0` (ninguna foto falta en el bucket) |
+
+### Marcha atrás (volver al demo)
+
+1. `node scripts/catalogo-completo/generar.mjs data-private/catalogo_demo.sql`: regenera los dos scripts con el demo. El generador usa su parámetro `demo.project_url` y reemplaza la URL que trae ese archivo por la de ejemplo.
+2. Pon tu URL en la línea ⚙️ del 08 y pega **08a** y luego **08**. Se comprueban los 30 productos, 100 unidades, 10 lotes, 5 kits, 19 componentes, 13 categorías y 33 fotos.
+
+Las pruebas están en `supabase/tests/08_catalogo_completo.test.mjs` (se saltan si faltan `datos-profesor/` o `data-private/`).
+
 ## 6. Envío de correos
 
 **Lo que pasa hoy:** el correo integrado de Supabase **solo envía a las direcciones de los miembros del equipo** de la organización en Supabase (pestaña *Team*). A cualquier otra dirección responde «Email address not authorized.». Además, tiene un límite de **2 correos por hora** y no es para uso real. Un estudiante cualquiera **no recibiría su código**.

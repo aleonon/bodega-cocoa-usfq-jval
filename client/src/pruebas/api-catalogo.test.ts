@@ -66,6 +66,22 @@ describe('api/catalogo.ts', () => {
       componentes: [{ productoId: 5, nombre: 'Cámara', cantidad: 2, slug: 'camara' }] });
   });
 
+  it('un producto repetido en varias filas del kit (una por unidad) sale en una sola línea con la suma', async () => {
+    respuestas.v_kits = { error: null, data: [{
+      id: 7, name: 'KIT Audio', slug: 'kit-audio', description: null, image_url: null, available_count: 1,
+      items: [
+        { product_id: 9, product: 'Audífonos', asset_id: 101, quantity: 1 },
+        { product_id: 4, product: 'Grabadora', asset_id: null, quantity: 1 },
+        { product_id: 9, product: 'Audífonos', asset_id: 102, quantity: 1 },
+      ],
+    }] };
+    const [kit] = await api.listarKits();
+    expect(kit?.componentes).toEqual([
+      { productoId: 9, nombre: 'Audífonos', cantidad: 2, slug: null },
+      { productoId: 4, nombre: 'Grabadora', cantidad: 1, slug: null },
+    ]);
+  });
+
   it('obtenerProducto pide hasta 3 imágenes de product_images (solo url) y devuelve null si no existe', async () => {
     respuestas.v_catalogo = { error: null, data: [{ id: 2, name: 'A', slug: 'a', category: null, vendor: null,
       image_url: 'u0', serialized_units: 1, stock_units: 0, description: 'd', model_number: 'm' }] };
