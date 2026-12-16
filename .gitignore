@@ -19,3 +19,4 @@ supabase/sql/*.local.sql
 
 # Plantilla de variables del cliente (sin valores): sí se versiona
 !client/.env.example
+datos-profesor/
